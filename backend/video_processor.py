@@ -290,6 +290,16 @@ def process_traffic_video(
                         }
                         for a in road_anomalies
                     ],
+                    "raindrops_norm": [
+                        [
+                            round(rx1 / target_w, 4),
+                            round(ry1 / target_h, 4),
+                            round(rx2 / target_w, 4),
+                            round(ry2 / target_h, 4),
+                        ]
+                        for (rx1, ry1, rx2, ry2) in rain_info.get("droplet_boxes", [])
+                    ],
+                    "windshield_condition": rain_info.get("condition", "Clear"),
                 }
             )
 
@@ -426,8 +436,8 @@ def process_traffic_video(
         "unique_tracked_objects": len(unique_tracks_by_class),
         "detection_counts_by_class": class_counts,
         "windshield_condition": (
-            "Heavy Rain" if (rain_counts and max(rain_counts) >= 14 and sum(1 for c in rain_counts if c >= 6) >= 5)
-            else ("Light Rain" if sum(1 for c in rain_counts if c >= 6) >= 5 else "Clear")
+            "Heavy Rain" if (rain_counts and max(rain_counts) >= 10 and sum(1 for c in rain_counts if c >= 4) >= 4)
+            else ("Light Rain" if sum(1 for c in rain_counts if c >= 4) >= 4 else "Clear")
         ),
         "tracked_objects": tracked_summary,
     }

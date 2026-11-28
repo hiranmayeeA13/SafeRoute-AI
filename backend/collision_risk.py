@@ -177,16 +177,16 @@ class CollisionRiskAnalyzer:
                 ref_len = max(28.0, float((a.bbox[3] - a.bbox[1]) + (b.bbox[3] - b.bbox[1])) * 0.5)
 
                 if (
-                    closing_speed > max(24.0, frame_width * 0.032)
-                    and future_dist < dist_px * 0.65
-                    and dist_px < ref_len * 2.6
+                    closing_speed > max(16.0, frame_width * 0.022)
+                    and future_dist < dist_px * 0.78
+                    and dist_px < ref_len * 3.4
                 ):
                     ttc_proxy = dist_px / closing_speed
-                    if ttc_proxy < (1.5 * self.sensitivity):
+                    if ttc_proxy < (2.4 * self.sensitivity):
                         colliding_ids.add(a.track_id)
                         a.collision_streak += 1
-                        if a.collision_streak >= 2:
-                            sev = "Critical" if ttc_proxy < 0.85 else "High"
+                        if a.collision_streak >= 1:
+                            sev = "Critical" if ttc_proxy < 1.15 else "High"
                             a.active_flags.append("Collision Risk")
                             b.active_flags.append("Collision Risk")
                             signals.append(
@@ -218,22 +218,22 @@ class CollisionRiskAnalyzer:
 
         # 3b. Forward Dashcam Monocular Looming Collision Risk (ego approaching lead/stopped vehicle)
         for veh in vehicles:
-            if veh.track_id in colliding_ids or len(veh.history) < 5:
+            if veh.track_id in colliding_ids or len(veh.history) < 4:
                 continue
             vcx, _ = veh.centroid
-            in_ego_lane = (0.26 * frame_width) < vcx < (0.74 * frame_width) and veh.bbox[3] > (0.44 * frame_height)
+            in_ego_lane = (0.20 * frame_width) < vcx < (0.80 * frame_width) and veh.bbox[3] > (0.38 * frame_height)
             if not in_ego_lane:
                 continue
-            ref_h = veh.history[-5][5]
+            ref_h = veh.history[-4][5]
             now_h = veh.history[-1][5]
-            dt_h = max(0.05, veh.history[-1][1] - veh.history[-5][1])
+            dt_h = max(0.05, veh.history[-1][1] - veh.history[-4][1])
             dh_dt = (now_h - ref_h) / dt_h
-            if now_h > frame_height * 0.10 and dh_dt > max(12.0, now_h * 0.22):
+            if now_h > frame_height * 0.08 and dh_dt > max(8.0, now_h * 0.14):
                 ttc_looming = now_h / dh_dt
-                if ttc_looming < (2.0 * self.sensitivity):
+                if ttc_looming < (2.8 * self.sensitivity):
                     veh.collision_streak += 1
-                    if veh.collision_streak >= 2:
-                        sev = "Critical" if ttc_looming < 1.1 else "High"
+                    if veh.collision_streak >= (1 if ttc_looming < 1.6 else 2):
+                        sev = "Critical" if ttc_looming < 1.25 else "High"
                         veh.active_flags.append("Collision Risk")
                         signals.append(
                             BehaviorSignal(

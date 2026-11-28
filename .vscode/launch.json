@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "SafeRoute AI (FastAPI Backend)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\run_backend.py",
+      "python": "${workspaceFolder}\\venv\\Scripts\\python.exe",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "env": {
+        "SAFEROUTE_PORT": "8001"
+      }
+    }
+  ]
+}

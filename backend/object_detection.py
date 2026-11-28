@@ -151,17 +151,21 @@ class RoadObjectDetector:
                             )
                         )
         elif self.dnn_net is not None:
-            yolo_dets = self._detect_dnn(frame, conf)
+            rain_preview = self.detect_windshield_raindrops(frame)
+            eff_conf = min(conf, 0.30) if rain_preview["condition"] != "Clear" else conf
+            yolo_dets = self._detect_dnn(frame, eff_conf)
             detections.extend(yolo_dets)
             yolo_vehicles = sum(1 for d in yolo_dets if d.category in {"vehicle", "vru"})
             if yolo_vehicles == 0:
                 self._zero_yolo_streak += 1
             else:
                 self._zero_yolo_streak = 0
-            # Only augment with MOG2 moving contours when YOLO sees 0 road users across >= 15 consecutive frames
-            # (e.g. synthetic colored-rectangle benchmark clips, never real dashcam footage)
-            if self._zero_yolo_streak >= 6:
-                detections.extend(self._detect_moving_contours(frame, existing=detections))
+            # Only augment with MOG2 on synthetic uniform-background clips (never when raindrops or rich real-world texture exist)
+            if self._zero_yolo_streak >= 6 and rain_preview["raindrop_count"] == 0:
+                gray_chk = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                bg_texture = float(cv2.Laplacian(gray_chk, cv2.CV_64F).var())
+                if bg_texture < 120.0:
+                    detections.extend(self._detect_moving_contours(frame, existing=detections))
         else:
             detections.extend(self._detect_opencv_fallback(frame))
 
@@ -375,16 +379,16 @@ class RoadObjectDetector:
         blackhat = cv2.morphologyEx(blur, cv2.MORPH_BLACKHAT, kernel)
         combined = cv2.add(tophat, blackhat)
 
-        _, mask = cv2.threshold(combined, 34, 255, cv2.THRESH_BINARY)
+        _, mask = cv2.threshold(combined, 26, 255, cv2.THRESH_BINARY)
         small_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, small_k, iterations=1)
 
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        min_area = max(18.0, (w * h) * 0.00004)
-        max_area = max(120.0, (w * h) * 0.0018)
+        min_area = max(14.0, (w * h) * 0.00003)
+        max_area = max(140.0, (w * h) * 0.0022)
         existing = existing or []
 
-        droplet_count = 0
+        droplet_boxes: List[Tuple[int, int, int, int]] = []
         for cnt in contours:
             area = cv2.contourArea(cnt)
             if not (min_area <= area <= max_area):
@@ -393,11 +397,11 @@ class RoadObjectDetector:
             if perim <= 0:
                 continue
             circularity = (4.0 * np.pi * area) / (perim * perim)
-            if circularity < 0.48:
+            if circularity < 0.42:
                 continue
             rx, ry, rw, rh = cv2.boundingRect(cnt)
             aspect = rw / max(1, rh)
-            if not (0.5 <= aspect <= 2.0):
+            if not (0.45 <= aspect <= 2.2):
                 continue
 
             gx, gy = x1 + rx + rw * 0.5, y1 + ry + rh * 0.5
@@ -407,14 +411,15 @@ class RoadObjectDetector:
             )
             if inside_obj:
                 continue
-            droplet_count += 1
+            droplet_boxes.append((x1 + rx, y1 + ry, x1 + rx + rw, y1 + ry + rh))
 
-        if droplet_count >= 14:
+        droplet_count = len(droplet_boxes)
+        if droplet_count >= 10:
             condition = "Heavy Rain"
-            conf = min(0.92, 0.65 + droplet_count * 0.01)
-        elif droplet_count >= 6:
+            conf = min(0.94, 0.68 + droplet_count * 0.01)
+        elif droplet_count >= 4:
             condition = "Light Rain"
-            conf = min(0.84, 0.52 + droplet_count * 0.02)
+            conf = min(0.86, 0.56 + droplet_count * 0.02)
         else:
             condition = "Clear"
             conf = 0.0
@@ -423,4 +428,5 @@ class RoadObjectDetector:
             "raindrop_count": droplet_count,
             "condition": condition,
             "confidence": round(float(conf), 2),
+            "droplet_boxes": droplet_boxes[:30],
         }

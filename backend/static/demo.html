@@ -523,6 +523,58 @@
       border: 1px solid var(--border);
     }
 
+    .tab-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+
+    .tab-btn.is-active {
+      background: var(--green);
+      color: #0e1114;
+      border-color: transparent;
+    }
+
+    .tab-panel {
+      display: grid;
+      gap: 20px;
+    }
+
+    .tab-panel.is-hidden {
+      display: none;
+    }
+
+    .scope-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    .scope-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--cyan);
+      border-radius: 12px;
+      padding: 16px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .scope-card h3 {
+      margin: 0;
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 1rem;
+    }
+
+    .scope-card p {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--text-sec);
+      line-height: 1.5;
+    }
+
     @media (max-width: 960px) {
       .grid-2 { grid-template-columns: 1fr; }
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -548,6 +600,13 @@
 
   <main class="container">
     <div class="error-banner" id="error-banner"></div>
+
+    <div class="tab-bar" role="tablist">
+      <button type="button" class="btn tab-btn is-active" data-tab="analysis">Dashcam AI Analysis</button>
+      <button type="button" class="btn tab-btn" data-tab="future-scope">Future Scope (GPS &amp; Google Maps)</button>
+    </div>
+
+    <div class="tab-panel" id="tab-analysis">
 
     <!-- Plain-language 3-step guide so anyone can analyze footage -->
     <section class="card" style="padding: 14px 18px;">
@@ -588,7 +647,7 @@
           </label>
           <label class="field">
             <span>Alert Sensitivity (0.4 = relaxed, 2.0 = strict)</span>
-            <input type="number" id="input-sensitivity" value="1.0" min="0.4" max="2.0" step="0.1" />
+            <input type="number" id="input-sensitivity" value="1.4" min="0.4" max="2.0" step="0.1" />
           </label>
           <label class="field">
             <span>Frames to Scan</span>
@@ -739,6 +798,55 @@
         </div>
       </div>
     </section>
+    </div>
+
+    <div class="tab-panel is-hidden" id="tab-future-scope">
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <div class="eyebrow">ROADMAP // GPS, GOOGLE MAPS &amp; SENSOR FUSION</div>
+            <h2>Future Scope: Real-World Speed Limits &amp; Context Awareness</h2>
+          </div>
+          <span class="pill">Planned Architecture</span>
+        </div>
+        <div class="scope-grid">
+          <div class="scope-card">
+            <div class="eyebrow">01 // GOOGLE MAPS ROADS API</div>
+            <h3>Automatic Posted Speed Limit Lookup</h3>
+            <p>
+              Pair dashcam GPS coordinates (NMEA / GPX / mobile telemetry) with the <strong>Google Maps Roads API</strong>
+              (<code>nearestRoads</code> &amp; <code>speedLimits</code>) to automatically fetch the exact posted speed limit
+              for the current road segment—replacing the manual speed-limit input across highways, city streets, and school zones.
+            </p>
+          </div>
+          <div class="scope-card">
+            <div class="eyebrow">02 // GPS + HOMOGRAPHY FUSION</div>
+            <h3>Calibrated True Speed &amp; Braking Distance</h3>
+            <p>
+              Fuse live GPS velocity or OBD-II vehicle speed with camera homography calibration to convert relative
+              pixel-displacement estimates into calibrated real-world <strong>km/h</strong>, dynamic safe-headway thresholds,
+              and wet-road stopping-distance warnings during windshield rain.
+            </p>
+          </div>
+          <div class="scope-card">
+            <div class="eyebrow">03 // LIVE MAPS &amp; WEATHER LAYERS</div>
+            <h3>Traffic, Construction &amp; Hazard Crowdsourcing</h3>
+            <p>
+              Integrate Google Maps live traffic and weather layers to anticipate slowdowns ahead, and optionally
+              pin anonymized road-hazard detections (potholes, debris, heavy rain zones, near-miss hotspots) onto a shared fleet safety map.
+            </p>
+          </div>
+          <div class="scope-card">
+            <div class="eyebrow">04 // CLOUD MULTIMODAL AI</div>
+            <h3>Selective VLM Verification on Flagged Clips</h3>
+            <p>
+              Keep real-time YOLO + Kalman tracking local on-device for zero latency, while optionally sending only flagged
+              critical snapshots to a cloud multimodal model (e.g., Gemini Vision) to verify traffic-light colors, signage, and complex intersections.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
   </main>
 
   <script>
@@ -1041,6 +1149,8 @@
           timestamp_sec: t,
           tracks: interpTracks,
           road_hazards: alpha < 0.5 ? f0.road_hazards : f1.road_hazards,
+          raindrops_norm: alpha < 0.5 ? (f0.raindrops_norm || []) : (f1.raindrops_norm || []),
+          windshield_condition: alpha < 0.5 ? (f0.windshield_condition || 'Clear') : (f1.windshield_condition || 'Clear'),
         };
       }
 
@@ -1069,6 +1179,20 @@
         const rh = vh * scale;
         const ox = (cw - rw) * 0.5;
         const oy = (ch - rh) * 0.5;
+
+        for (const [rx1, ry1, rx2, ry2] of nearest.raindrops_norm || []) {
+          ctx.strokeStyle = 'rgba(150, 221, 235, 0.75)';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(ox + rx1 * rw, oy + ry1 * rh, Math.max(4, (rx2 - rx1) * rw), Math.max(4, (ry2 - ry1) * rh));
+        }
+
+        if (nearest.windshield_condition && nearest.windshield_condition !== 'Clear') {
+          ctx.fillStyle = 'rgba(14, 17, 20, 0.78)';
+          ctx.fillRect(ox + 10, oy + 10, 195, 22);
+          ctx.fillStyle = '#96ddeb';
+          ctx.font = '11px JetBrains Mono, monospace';
+          ctx.fillText(`WINDSHIELD: ${nearest.windshield_condition.toUpperCase()}`, ox + 16, oy + 25);
+        }
 
         for (const h of nearest.road_hazards || []) {
           if (h.confidence < 0.65) continue;
@@ -1423,6 +1547,16 @@
         } finally {
           btnClearStorage.disabled = false;
         }
+      });
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+          const target = btn.dataset.tab;
+          document.getElementById('tab-analysis').classList.toggle('is-hidden', target !== 'analysis');
+          document.getElementById('tab-future-scope').classList.toggle('is-hidden', target !== 'future-scope');
+        });
       });
 
       checkHealth();
