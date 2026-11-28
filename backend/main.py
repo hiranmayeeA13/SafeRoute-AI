@@ -17,7 +17,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.database import BackendDatabase
-from backend.report_generation import generate_csv_report, generate_json_report, generate_markdown_report
+from backend.report_generation import (
+    generate_csv_report,
+    generate_json_report,
+    generate_markdown_report,
+    generate_pdf_report,
+)
 from backend.video_processor import process_traffic_video
 from backend.video_upload import probe_video_metadata, save_uploaded_video
 from backend.violation_reporting import build_incident_reports_from_alerts
@@ -486,7 +491,7 @@ async def download_annotated_video(session_id: str) -> Response:
 @app.get("/api/sessions/{session_id}/report")
 async def download_report(
     session_id: str,
-    format: str = Query(default="json", pattern="^(json|md|csv)$"),
+    format: str = Query(default="pdf", pattern="^(pdf|json|md|csv)$"),
 ) -> Response:
     session = db.get_session(session_id)
     if not session:
@@ -494,6 +499,13 @@ async def download_report(
     alerts = db.get_alerts(session_id)
     incidents = db.get_incidents(session_id)
 
+    if format == "pdf":
+        pdf_bytes = generate_pdf_report(session, alerts, incidents)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="saferoute_report_{session_id}.pdf"'},
+        )
     if format == "json":
         content = generate_json_report(session, alerts, incidents)
         return Response(

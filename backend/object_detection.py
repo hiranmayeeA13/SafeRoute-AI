@@ -372,6 +372,7 @@ class RoadObjectDetector:
 
         roi = frame[y1:y2, x1:x2]
         gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+        roi_lap_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
         blur = cv2.GaussianBlur(gray, (3, 3), 0)
 
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
@@ -403,6 +404,15 @@ class RoadObjectDetector:
             aspect = rw / max(1, rh)
             if not (0.45 <= aspect <= 2.2):
                 continue
+
+            # Reject sharp building windows / foliage details in crisp clear-weather scenes
+            if roi_lap_var >= 1100.0:
+                pad = 8
+                py1, py2 = max(0, ry - pad), min(gray.shape[0], ry + rh + pad)
+                px1, px2 = max(0, rx - pad), min(gray.shape[1], rx + rw + pad)
+                patch = gray[py1:py2, px1:px2]
+                if patch.size > 0 and float(cv2.Laplacian(patch, cv2.CV_64F).var()) >= 350.0:
+                    continue
 
             gx, gy = x1 + rx + rw * 0.5, y1 + ry + rh * 0.5
             inside_obj = any(

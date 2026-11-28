@@ -82,8 +82,8 @@ def _draw_annotations(
 
         cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 1 if not is_flagged else 2)
         est_kmh = int(round(track.speed_rel_proxy_kmh / 5.0) * 5)
-        state_lbl = "Parked" if track.is_stationary else f"Est. ~{est_kmh} km/h"
-        label = f"#{track.track_id} {track.class_name} · {state_lbl}"
+        state_lbl = "Stationary" if track.is_stationary else f"Est. ~{est_kmh} km/h"
+        label = f"#{track.track_id} {track.class_name} | {state_lbl}"
         (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
         cv2.rectangle(annotated, (x1, max(0, y1 - th - 8)), (x1 + tw + 8, y1), color, -1)
         cv2.putText(annotated, label, (x1 + 4, max(12, y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (15, 18, 22), 1, cv2.LINE_AA)
@@ -106,7 +106,7 @@ def _draw_annotations(
     cv2.rectangle(overlay, (0, 0), (w, 34), (14, 17, 20), -1)
     cv2.addWeighted(overlay, 0.78, annotated, 0.22, 0, annotated)
     hud = (
-        f"SiFRA · SafeRoute AI  |  t={timestamp_sec:05.2f}s (F{frame_idx})  |  "
+        f"SiFRA | SafeRoute AI  |  t={timestamp_sec:05.2f}s (F{frame_idx})  |  "
         f"Tracked: {len(active_tracks)}  |  Alerts: {alert_count}"
     )
     cv2.putText(annotated, hud, (10, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (236, 239, 242), 1, cv2.LINE_AA)

@@ -132,3 +132,126 @@ def generate_csv_report(
             a["corrective_action"],
         ])
     return buf.getvalue()
+
+
+def _pdf_escape(text: str) -> str:
+    ascii_text = text.encode("latin-1", "replace").decode("latin-1")
+    return ascii_text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def generate_pdf_report(
+    session: Dict[str, Any],
+    alerts: List[Dict[str, Any]],
+    incidents: List[Dict[str, Any]],
+) -> bytes:
+    """Generate a clean multi-page A4 PDF safety report without external PDF dependencies."""
+    import textwrap
+
+    score = session.get("score_breakdown") or {}
+    summary = session.get("summary") or {}
+
+    # Each entry: (text, is_bold, font_size)
+    doc_lines: List[tuple[str, bool, int]] = [
+        ("SiFRA x SafeRoute AI - Dashcam Safety Report", True, 15),
+        (f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}", False, 9),
+        ("", False, 8),
+        (f"Session ID: {session['session_id']}   |   Video: {session['filename']}", True, 10),
+        (
+            f"Detector: {session.get('detector_model', 'N/A')}   |   "
+            f"Frames: {session.get('processed_frames', 0)} ({summary.get('duration_analyzed_sec', session.get('duration_sec', 0))}s)",
+            False,
+            9,
+        ),
+        (f"Windshield Condition: {summary.get('windshield_condition', 'Clear')}", False, 9),
+        (f"Overall Safety Score: {score.get('overall_score', 'N/A')}/100 ({score.get('grade', 'N/A')})", True, 12),
+        ("", False, 8),
+        ("Situation Summary", True, 11),
+    ]
+
+    for wline in textwrap.wrap(summary.get("situation_summary", "No summary available."), width=88):
+        doc_lines.append((wline, False, 9))
+
+    if score.get("formula_explanation"):
+        doc_lines.append(("", False, 6))
+        for wline in textwrap.wrap(f"Score Formula: {score['formula_explanation']}", width=88):
+            doc_lines.append((wline, False, 8))
+
+    doc_lines.extend([("", False, 8), (f"Safety Alerts & Driver Suggestions ({len(alerts)})", True, 11)])
+    if not alerts:
+        doc_lines.append(("No unsafe driving events or roadway hazards detected.", False, 9))
+    else:
+        for idx, a in enumerate(alerts, 1):
+            doc_lines.append((
+                f"{idx}. [{a['severity']}] {a['event_type']} @ {a['timestamp_sec']:.2f}s (Frame {a['frame_index']})",
+                True,
+                9,
+            ))
+            for wline in textwrap.wrap(f"Evidence: {a['evidence']}", width=86):
+                doc_lines.append((f"   {wline}", False, 8))
+            for wline in textwrap.wrap(f"Driver Suggestion: {a['corrective_action']}", width=86):
+                doc_lines.append((f"   {wline}", False, 8))
+            doc_lines.append(("", False, 4))
+
+    # Paginate into A4 pages (595 x 842 pt)
+    pages_ops: List[str] = []
+    cur_ops: List[str] = []
+    y = 795
+
+    for text, is_bold, size in doc_lines:
+        step = size + 5
+        if y - step < 50:
+            pages_ops.append("\n".join(cur_ops))
+            cur_ops = []
+            y = 795
+        if text:
+            font = "/F2" if is_bold else "/F1"
+            cur_ops.append(f"BT {font} {size} Tf 48 {y} Td ({_pdf_escape(text)}) Tj ET")
+        y -= step
+
+    if cur_ops or not pages_ops:
+        pages_ops.append("\n".join(cur_ops))
+
+    # Build PDF objects: 1=Catalog, 2=Pages, 3=Helvetica, 4=Helvetica-Bold, then pairs of (Page, Content)
+    objects: List[bytes] = []
+    page_ids: List[int] = []
+    next_id = 5
+    page_objs: List[tuple[int, int, str]] = []
+    for ops in pages_ops:
+        pid = next_id
+        cid = next_id + 1
+        next_id += 2
+        page_ids.append(pid)
+        page_objs.append((pid, cid, ops))
+
+    kids_str = " ".join(f"{pid} 0 R" for pid in page_ids)
+    objects.append(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+    objects.append(f"2 0 obj\n<< /Type /Pages /Kids [{kids_str}] /Count {len(page_ids)} >>\nendobj\n".encode("latin-1"))
+    objects.append(b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n")
+    objects.append(b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n")
+
+    for pid, cid, ops in page_objs:
+        stream_bytes = ops.encode("latin-1", "replace")
+        objects.append(
+            f"{pid} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            f"/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {cid} 0 R >>\nendobj\n".encode("latin-1")
+        )
+        objects.append(
+            f"{cid} 0 obj\n<< /Length {len(stream_bytes)} >>\nstream\n".encode("latin-1")
+            + stream_bytes
+            + b"\nendstream\nendobj\n"
+        )
+
+    out = bytearray(b"%PDF-1.4\n")
+    offsets: List[int] = [0]
+    for obj in objects:
+        offsets.append(len(out))
+        out.extend(obj)
+
+    xref_pos = len(out)
+    out.extend(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode("latin-1"))
+    for off in offsets[1:]:
+        out.extend(f"{off:010d} 00000 n \n".encode("latin-1"))
+    out.extend(
+        f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin-1")
+    )
+    return bytes(out)

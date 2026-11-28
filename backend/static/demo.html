@@ -786,9 +786,7 @@
           <h2>Overall Safety Assessment</h2>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button type="button" class="btn" id="btn-dl-json" disabled>Download JSON</button>
-          <button type="button" class="btn" id="btn-dl-md" disabled>Download Markdown</button>
-          <button type="button" class="btn" id="btn-dl-csv" disabled>Download CSV</button>
+          <button type="button" class="btn" id="btn-dl-pdf" disabled>Download PDF</button>
         </div>
       </div>
 
@@ -929,9 +927,7 @@
       const incidentsList = document.getElementById('incidents-list');
       const incidentsCountPill = document.getElementById('incidents-count-pill');
 
-      const btnDlJson = document.getElementById('btn-dl-json');
-      const btnDlMd = document.getElementById('btn-dl-md');
-      const btnDlCsv = document.getElementById('btn-dl-csv');
+      const btnDlPdf = document.getElementById('btn-dl-pdf');
 
       let currentSessionId = null;
       let frameOverlays = [];
@@ -1109,8 +1105,19 @@
 
         const score = s.score_breakdown || {};
         const summary = s.summary || {};
-        kpiScore.textContent = s.safety_score != null ? `${s.safety_score}/100` : '--/100';
-        kpiGrade.textContent = score.grade || 'Completed';
+        const numericScore = s.safety_score != null ? Number(s.safety_score) : null;
+        const gradeText = score.grade || 'Completed';
+        kpiScore.textContent = numericScore != null ? `${numericScore}/100` : '--/100';
+        kpiGrade.textContent = gradeText;
+
+        let riskColor = 'var(--text)';
+        if (numericScore != null) {
+          if (numericScore >= 75) riskColor = 'var(--green)';
+          else if (numericScore >= 45) riskColor = 'var(--amber)';
+          else riskColor = 'var(--red)';
+        }
+        kpiScore.style.color = riskColor;
+        kpiGrade.style.color = riskColor;
         kpiTracks.textContent = String(summary.unique_tracked_objects ?? 0);
         kpiAlerts.textContent = String(data.alerts.length);
         situationSummary.textContent = summary.situation_summary || 'Analysis complete.';
@@ -1124,9 +1131,7 @@
           scoreFormula.textContent = score.formula_explanation;
         }
 
-        btnDlJson.disabled = false;
-        btnDlMd.disabled = false;
-        btnDlCsv.disabled = false;
+        btnDlPdf.disabled = false;
 
         renderAlerts(data.alerts);
         renderDriverSuggestions(data.alerts, score);
@@ -1271,8 +1276,8 @@
           ctx.strokeRect(bx, by, bw, bh);
 
           const estKmh = Math.round(tr.speed_rel_proxy_kmh / 5) * 5;
-          const stateLbl = tr.is_stationary ? 'Parked' : `Est. ~${estKmh} km/h`;
-          const label = `#${tr.track_id} ${tr.class_name} // ${stateLbl}`;
+          const stateLbl = tr.is_stationary ? 'Stationary' : `Est. ~${estKmh} km/h`;
+          const label = `#${tr.track_id} ${tr.class_name} | ${stateLbl}`;
           ctx.font = '10px JetBrains Mono, monospace';
           const tw = ctx.measureText(label).width + 8;
           ctx.fillStyle = col;
@@ -1557,9 +1562,7 @@
       }
 
       // --- Reports ---
-      btnDlJson.addEventListener('click', () => currentSessionId && window.open(`${API_BASE}/api/sessions/${currentSessionId}/report?format=json`, '_blank'));
-      btnDlMd.addEventListener('click', () => currentSessionId && window.open(`${API_BASE}/api/sessions/${currentSessionId}/report?format=md`, '_blank'));
-      btnDlCsv.addEventListener('click', () => currentSessionId && window.open(`${API_BASE}/api/sessions/${currentSessionId}/report?format=csv`, '_blank'));
+      btnDlPdf.addEventListener('click', () => currentSessionId && window.open(`${API_BASE}/api/sessions/${currentSessionId}/report?format=pdf`, '_blank'));
 
       async function refreshStorageStats() {
         try {

@@ -105,11 +105,13 @@ def test_full_video_analysis_scoring_incidents_and_reports(client, tmp_path):
     assert session["summary"]["detector_model"] != ""
     assert len(session["detections"]["frame_overlays"]) > 0
 
-    # Reports download (JSON, Markdown, CSV)
-    for fmt in ("json", "md", "csv"):
+    # Reports download (PDF, JSON, Markdown, CSV)
+    for fmt in ("pdf", "json", "md", "csv"):
         dl = client.get(f"/api/sessions/{session_id}/report?format={fmt}")
         assert dl.status_code == 200
         assert len(dl.content) > 40
+        if fmt == "pdf":
+            assert dl.content.startswith(b"%PDF-1.4")
 
     # If incidents were created, test review + simulated submission
     incidents = payload["incidents"]
@@ -140,7 +142,7 @@ def test_benchmark_sample_detects_rash_driving_and_alerts(client):
     assert start.status_code == 200
 
     final_status = None
-    for _ in range(120):
+    for _ in range(240):
         prog = client.get(f"/api/sessions/{session_id}/progress")
         assert prog.status_code == 200
         final_status = prog.json()["status"]

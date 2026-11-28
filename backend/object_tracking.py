@@ -258,13 +258,14 @@ class MultiObjectTracker:
         ref_win = track.history[win_idx]
         dt_win = max(1.0 / self.fps, timestamp_sec - ref_win[1])
         net_disp = math.hypot(filt_cx - ref_win[2], filt_cy - ref_win[3])
+        scale_disp = abs(w - ref_win[4]) + abs(h - ref_win[5])
         net_speed_px = net_disp / dt_win
-        min_net_disp = max(4.5, body_scale * 0.14, self.frame_width * 0.006)
-        min_net_speed = max(10.0, self.frame_width * 0.012)
+        min_net_disp = max(4.0, body_scale * 0.06, self.frame_width * 0.005)
+        min_net_speed = max(8.0, self.frame_width * 0.010)
 
         is_stationary = (
             len(track.history) < 3
-            or (net_disp < min_net_disp and net_speed_px < min_net_speed)
+            or (net_disp < min_net_disp and net_speed_px < min_net_speed and scale_disp < 6.0)
         )
 
         if is_stationary:
