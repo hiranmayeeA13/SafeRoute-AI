@@ -1,0 +1,290 @@
+{
+  "scenario_id": "hyderabad_urban_hazard",
+  "name": "Urban Hazard Prevention — Hyderabad",
+  "description": "Simulated demonstration of SafeRoute AI detecting and preventing a hazardous situation in urban Hyderabad traffic.",
+  "simulated": true,
+  "total_duration_seconds": 75,
+  "steps": [
+    {
+      "step_number": 1,
+      "name": "Normal Urban Driving",
+      "description": "Vehicle begins normal driving on Inner Ring Road at moderate speed with light traffic.",
+      "duration_seconds": 8,
+      "expected_risk_level": "Low",
+      "telemetry_overrides": {
+        "speed_kmh": 40,
+        "acceleration_ms2": 0.2,
+        "braking_intensity": 0.0,
+        "steering_intensity": 0.1,
+        "traffic_density": 0.25
+      },
+      "hazard_injection": null,
+      "driver_state": {
+        "fatigue_score": 10,
+        "distraction_score": 5,
+        "is_drowsy": false,
+        "is_distracted": false
+      }
+    },
+    {
+      "step_number": 2,
+      "name": "Traffic Density Increases",
+      "description": "Traffic builds up as vehicle approaches a busy junction. Speed reduces, traffic density rises.",
+      "duration_seconds": 10,
+      "expected_risk_level": "Low",
+      "telemetry_overrides": {
+        "speed_kmh": 30,
+        "acceleration_ms2": -0.5,
+        "braking_intensity": 0.2,
+        "steering_intensity": 0.15,
+        "traffic_density": 0.65
+      },
+      "hazard_injection": null,
+      "driver_state": {
+        "fatigue_score": 15,
+        "distraction_score": 10,
+        "is_drowsy": false,
+        "is_distracted": false
+      }
+    },
+    {
+      "step_number": 3,
+      "name": "Approaching Pedestrian Crossing",
+      "description": "Vehicle approaches a marked pedestrian crossing. A pedestrian is detected waiting to cross.",
+      "duration_seconds": 12,
+      "expected_risk_level": "Moderate",
+      "telemetry_overrides": {
+        "speed_kmh": 35,
+        "acceleration_ms2": 0.0,
+        "braking_intensity": 0.0,
+        "steering_intensity": 0.1,
+        "traffic_density": 0.5
+      },
+      "hazard_injection": {
+        "hazard_type": "person",
+        "severity": 85,
+        "confidence": 0.92,
+        "bbox": {"x": 0.5, "y": 0.6, "width": 0.15, "height": 0.3, "confidence": 0.92},
+        "distance_estimate_m": 20,
+        "simulated": true,
+        "is_vulnerable_road_user": true,
+        "time_to_collision_s": 4.5
+      },
+      "driver_state": {
+        "fatigue_score": 20,
+        "distraction_score": 15,
+        "is_drowsy": false,
+        "is_distracted": false
+      }
+    },
+    {
+      "step_number": 4,
+      "name": "Driver Distraction Detected",
+      "description": "Driver monitoring system detects the driver looking away from the road (checking phone/side mirror).",
+      "duration_seconds": 10,
+      "expected_risk_level": "High",
+      "telemetry_overrides": {
+        "speed_kmh": 38,
+        "acceleration_ms2": 0.5,
+        "braking_intensity": 0.0,
+        "steering_intensity": 0.25,
+        "traffic_density": 0.5
+      },
+      "hazard_injection": {
+        "hazard_type": "person",
+        "severity": 85,
+        "confidence": 0.90,
+        "bbox": {"x": 0.5, "y": 0.58, "width": 0.15, "height": 0.3, "confidence": 0.90},
+        "distance_estimate_m": 15,
+        "simulated": true,
+        "is_vulnerable_road_user": true,
+        "time_to_collision_s": 3.2
+      },
+      "driver_state": {
+        "fatigue_score": 25,
+        "distraction_score": 75,
+        "is_drowsy": false,
+        "is_distracted": true,
+        "gaze_deviation_deg": 35,
+        "head_yaw_deg": 30
+      }
+    },
+    {
+      "step_number": 5,
+      "name": "Speed Above Safe Threshold",
+      "description": "Despite hazard and distraction, vehicle speed increases above the safe urban limit of 50 km/h.",
+      "duration_seconds": 8,
+      "expected_risk_level": "High",
+      "telemetry_overrides": {
+        "speed_kmh": 55,
+        "acceleration_ms2": 1.5,
+        "braking_intensity": 0.0,
+        "steering_intensity": 0.3,
+        "traffic_density": 0.5
+      },
+      "hazard_injection": {
+        "hazard_type": "person",
+        "severity": 85,
+        "confidence": 0.88,
+        "bbox": {"x": 0.5, "y": 0.55, "width": 0.15, "height": 0.3, "confidence": 0.88},
+        "distance_estimate_m": 10,
+        "simulated": true,
+        "is_vulnerable_road_user": true,
+        "time_to_collision_s": 2.0
+      },
+      "driver_state": {
+        "fatigue_score": 30,
+        "distraction_score": 80,
+        "is_drowsy": false,
+        "is_distracted": true,
+        "gaze_deviation_deg": 40,
+        "head_yaw_deg": 35
+      }
+    },
+    {
+      "step_number": 6,
+      "name": "Risk Engine Fusion - Critical Risk",
+      "description": "Risk engine combines all signals: distraction + speeding + pedestrian hazard = Critical risk level.",
+      "duration_seconds": 7,
+      "expected_risk_level": "Critical",
+      "telemetry_overrides": {
+        "speed_kmh": 55,
+        "acceleration_ms2": 0.0,
+        "braking_intensity": 0.0,
+        "steering_intensity": 0.3,
+        "traffic_density": 0.5
+      },
+      "hazard_injection": {
+        "hazard_type": "person",
+        "severity": 90,
+        "confidence": 0.95,
+        "bbox": {"x": 0.5, "y": 0.52, "width": 0.16, "height": 0.32, "confidence": 0.95},
+        "distance_estimate_m": 8,
+        "simulated": true,
+        "is_vulnerable_road_user": true,
+        "time_to_collision_s": 1.5
+      },
+      "driver_state": {
+        "fatigue_score": 35,
+        "distraction_score": 85,
+        "is_drowsy": false,
+        "is_distracted": true,
+        "gaze_deviation_deg": 42,
+        "head_yaw_deg": 38
+      }
+    },
+    {
+      "step_number": 7,
+      "name": "High-Priority Warning Generated",
+      "description": "SafeRoute AI generates a critical alert: 'CRITICAL RISK: Pedestrian ahead + Driver distracted + Speeding. BRAKE NOW!'",
+      "duration_seconds": 5,
+      "expected_risk_level": "Critical",
+      "telemetry_overrides": {
+        "speed_kmh": 55,
+        "acceleration_ms2": 0.0,
+        "braking_intensity": 0.0,
+        "steering_intensity": 0.3,
+        "traffic_density": 0.5
+      },
+      "hazard_injection": {
+        "hazard_type": "person",
+        "severity": 90,
+        "confidence": 0.95,
+        "bbox": {"x": 0.5, "y": 0.52, "width": 0.16, "height": 0.32, "confidence": 0.95},
+        "distance_estimate_m": 8,
+        "simulated": true,
+        "is_vulnerable_road_user": true,
+        "time_to_collision_s": 1.5
+      },
+      "driver_state": {
+        "fatigue_score": 35,
+        "distraction_score": 85,
+        "is_drowsy": false,
+        "is_distracted": true
+      }
+    },
+    {
+      "step_number": 8,
+      "name": "Driver Responds - Braking Initiated",
+      "description": "Driver reacts to alert, initiates hard braking. Speed drops rapidly.",
+      "duration_seconds": 5,
+      "expected_risk_level": "High",
+      "telemetry_overrides": {
+        "speed_kmh": 35,
+        "acceleration_ms2": -5.0,
+        "braking_intensity": 0.85,
+        "steering_intensity": 0.2,
+        "traffic_density": 0.5
+      },
+      "hazard_injection": {
+        "hazard_type": "person",
+        "severity": 80,
+        "confidence": 0.93,
+        "bbox": {"x": 0.5, "y": 0.5, "width": 0.18, "height": 0.35, "confidence": 0.93},
+        "distance_estimate_m": 6,
+        "simulated": true,
+        "is_vulnerable_road_user": true,
+        "time_to_collision_s": null
+      },
+      "driver_state": {
+        "fatigue_score": 25,
+        "distraction_score": 40,
+        "is_drowsy": false,
+        "is_distracted": false,
+        "gaze_deviation_deg": 10,
+        "head_yaw_deg": 5
+      }
+    },
+    {
+      "step_number": 9,
+      "name": "Risk Level Decreases",
+      "description": "With braking and driver attention restored, risk level drops from Critical to High.",
+      "duration_seconds": 5,
+      "expected_risk_level": "High",
+      "telemetry_overrides": {
+        "speed_kmh": 15,
+        "acceleration_ms2": -3.0,
+        "braking_intensity": 0.7,
+        "steering_intensity": 0.15,
+        "traffic_density": 0.5
+      },
+      "hazard_injection": {
+        "hazard_type": "person",
+        "severity": 60,
+        "confidence": 0.90,
+        "bbox": {"x": 0.5, "y": 0.48, "width": 0.2, "height": 0.38, "confidence": 0.90},
+        "distance_estimate_m": 4,
+        "simulated": true,
+        "is_vulnerable_road_user": true,
+        "time_to_collision_s": null
+      },
+      "driver_state": {
+        "fatigue_score": 20,
+        "distraction_score": 15,
+        "is_drowsy": false,
+        "is_distracted": false
+      }
+    },
+    {
+      "step_number": 10,
+      "name": "Safe Route Recommendation",
+      "description": "System recommends Route B (Outer Ring Road) - 4 min slower but 60% less hazard exposure.",
+      "duration_seconds": 5,
+      "expected_risk_level": "Moderate",
+      "telemetry_overrides": {
+        "speed_kmh": 5,
+        "acceleration_ms2": 0.0,
+        "braking_intensity": 0.0,
+        "steering_intensity": 0.05,
+        "traffic_density": 0.4
+      },
+      "hazard_injection": null,
+      "driver_state": {
+        "fatigue_score": 15,
+        "distraction_score": 10,
+        "is_drowsy": false,
+        "is_distracted": false
+      }
+    }
+  ]
+}

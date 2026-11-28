@@ -1,0 +1,2010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SiFRA — SafeRoute AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      /* Muted Matte Traffic-Light Palette */
+      --bg: #0e1114;
+      --bg-elevated: #15191e;
+      --bg-surface: #1c2228;
+      --border: rgba(224, 228, 232, 0.1);
+      --border-strong: rgba(224, 228, 232, 0.2);
+      --text-primary: #eceff2;
+      --text-secondary: #9ca5b0;
+      --text-muted: #69727d;
+
+      /* Original SFRA Cube Face Colors */
+      --face-sfra: #d8f98a;     /* Lime */
+      --face-predict: #a38cea;  /* Lavender */
+      --face-route: #96ddeb;    /* Cyan */
+      --face-guide: #f5bd93;    /* Peach */
+      --face-data: #e8ecd7;     /* Cream */
+      --face-forward: #8ba9f5;  /* Periwinkle Blue */
+
+      --cta-green: #7fb593;
+      --amber: #cfa86b;
+      --accent: #7fb593;
+      --cube-size: clamp(220px, 23vw, 316px);
+      --cube-half: calc(var(--cube-size) / 2);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .sticky-viewport {
+      position: relative;
+      height: 100dvh;
+      width: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      overflow: hidden;
+      padding: 0 clamp(20px, 4.5vw, 68px);
+    }
+
+    /* Muted Matte Atmospheric Background + Hairline Horizontal Guides */
+    .bg-ambient {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 72% 48%, rgba(127, 181, 147, 0.08) 0%, rgba(207, 168, 107, 0.04) 40%, transparent 68%),
+        radial-gradient(circle at 20% 75%, rgba(201, 120, 116, 0.05) 0%, transparent 45%);
+      z-index: 0;
+    }
+
+    .bg-grid-lines {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-evenly;
+      z-index: 0;
+    }
+
+    .bg-grid-lines span {
+      display: block;
+      width: 100%;
+      height: 1px;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(224, 228, 232, 0.025) 35%,
+        rgba(224, 228, 232, 0.05) 72%,
+        transparent 100%
+      );
+    }
+
+    /* Header */
+    .topbar {
+      position: relative;
+      z-index: 10;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text-primary);
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(207, 168, 107, 0.12);
+      border: 1px solid rgba(207, 168, 107, 0.32);
+      color: var(--amber);
+      font-family: "Space Grotesk", sans-serif;
+      font-weight: 700;
+      font-size: 0.78rem;
+      letter-spacing: 0.08em;
+    }
+
+    .brand-sub {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      letter-spacing: -0.01em;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .nav-link {
+      background: none;
+      border: none;
+      padding: 6px 2px;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: color 0.2s ease;
+    }
+
+    .nav-link:hover {
+      color: var(--text-primary);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 0.76rem;
+      font-weight: 500;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: color 0.18s ease, background 0.18s ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .seg-btn.is-active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    .nav-cta {
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .nav-cta:hover {
+      background: var(--bg-surface);
+      border-color: rgba(224, 228, 232, 0.32);
+    }
+
+    /* Main Split Grid */
+    .stage-grid {
+      position: relative;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: minmax(300px, 1.05fr) minmax(320px, 1fr);
+      align-items: center;
+      gap: clamp(24px, 5vw, 80px);
+      min-height: 0;
+    }
+
+    /* Left Editorial Pane */
+    .editorial-pane {
+      max-width: 540px;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .editorial-pane.is-transitioning {
+      opacity: 0.35;
+      transform: translateY(4px);
+    }
+
+    .eyebrow-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      transition: color 0.35s ease;
+    }
+
+    .headline {
+      margin: 0 0 18px;
+      font-family: "Space Grotesk", sans-serif;
+      font-weight: 700;
+      font-size: clamp(2.25rem, 4.4vw, 3.85rem);
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+    }
+
+    .subheadline {
+      margin: 0 0 12px;
+      font-size: clamp(1rem, 1.35vw, 1.18rem);
+      font-weight: 500;
+      color: #cfd5dd;
+      line-height: 1.4;
+    }
+
+    .body-copy {
+      margin: 0 0 28px;
+      font-size: 0.94rem;
+      line-height: 1.6;
+      color: var(--text-secondary);
+      max-width: 46ch;
+    }
+
+    .cta-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .primary-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 24px;
+      border-radius: 999px;
+      border: none;
+      background: var(--cta-green);
+      color: #0e1114;
+      font-family: "Space Grotesk", sans-serif;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+    .primary-cta:hover {
+      transform: translateY(-1px);
+      background: #8ec2a1;
+    }
+
+    .reset-drag-btn {
+      padding: 11px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font: inherit;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .reset-drag-btn:hover {
+      background: var(--bg-surface);
+    }
+
+    .cta-micro {
+      margin: 14px 0 0;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Right 3D Cube Stage */
+    .cube-stage {
+      position: relative;
+      height: min(62vh, 520px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .cube-stage.is-dragging {
+      cursor: grabbing;
+    }
+
+    .cube-glow {
+      position: absolute;
+      width: calc(var(--cube-size) * 1.55);
+      height: calc(var(--cube-size) * 1.55);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(216, 249, 138, 0.11) 0%, rgba(207, 168, 107, 0.05) 44%, transparent 72%);
+      filter: blur(24px);
+      pointer-events: none;
+      transition: background 0.5s ease;
+    }
+
+    .orbit-ring {
+      position: absolute;
+      bottom: 11%;
+      width: calc(var(--cube-size) * 1.48);
+      height: calc(var(--cube-size) * 0.44);
+      border-radius: 50%;
+      border: 1px dashed rgba(224, 228, 232, 0.14);
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .orbit-ring-inner {
+      width: 68%;
+      height: 68%;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(6, 8, 10, 0.52) 0%, transparent 72%);
+    }
+
+    .cube-perspective {
+      width: var(--cube-size);
+      height: var(--cube-size);
+      perspective: 1150px;
+      perspective-origin: 50% 50%;
+    }
+
+    .cube {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    /* Cube Face Cards — Original SFRA Cube Colors & Matte Finish */
+    .cube-face {
+      position: absolute;
+      inset: 0;
+      padding: clamp(16px, 2vw, 24px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #0b0d14;
+      border: 1px solid rgba(10, 12, 18, 0.12);
+      backface-visibility: hidden;
+      overflow: hidden;
+    }
+
+    .face-front {
+      background: var(--face-sfra);
+      transform: rotateY(0deg) translateZ(var(--cube-half));
+    }
+
+    .face-right {
+      background: var(--face-predict);
+      transform: rotateY(90deg) translateZ(var(--cube-half));
+    }
+
+    .face-back {
+      background: var(--face-route);
+      transform: rotateY(180deg) translateZ(var(--cube-half));
+    }
+
+    .face-left {
+      background: var(--face-guide);
+      transform: rotateY(-90deg) translateZ(var(--cube-half));
+    }
+
+    .face-top {
+      background: var(--face-data);
+      transform: rotateX(90deg) translateZ(var(--cube-half));
+    }
+
+    .face-bottom {
+      background: var(--face-forward);
+      transform: rotateX(-90deg) translateZ(var(--cube-half));
+    }
+
+    /* Flat matte directional shading */
+    .face-shade {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: #0a0c0e;
+      opacity: var(--shade-opacity, 0.14);
+    }
+
+    .face-header,
+    .face-footer {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: "JetBrains Mono", monospace;
+      font-size: clamp(0.56rem, 0.72vw, 0.68rem);
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: rgba(16, 20, 24, 0.72);
+    }
+
+    .face-tag {
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(16, 20, 24, 0.22);
+    }
+
+    .face-title {
+      position: relative;
+      z-index: 1;
+      font-family: "Space Grotesk", sans-serif;
+      font-weight: 700;
+      font-size: clamp(1.65rem, 2.5vw, 2.35rem);
+      letter-spacing: -0.03em;
+      line-height: 1;
+      color: #101418;
+      margin-top: 6px;
+    }
+
+    .face-chart {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 36%;
+      margin: 4px 0;
+    }
+
+    .face-chart svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .chart-grid line {
+      stroke: rgba(16, 20, 24, 0.15);
+      stroke-width: 1;
+      stroke-dasharray: 3 3;
+    }
+
+    .chart-line {
+      fill: none;
+      stroke: #101418;
+      stroke-width: 2.4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .chart-node {
+      fill: #101418;
+    }
+
+    /* Bottom Chapter Dock */
+    .bottom-dock {
+      position: relative;
+      z-index: 10;
+      padding-bottom: 16px;
+    }
+
+    .chapter-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .chapter-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .chapter-card:hover {
+      background: var(--bg-surface);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .chapter-card.is-active {
+      background: var(--bg-surface);
+      border-color: rgba(207, 168, 107, 0.42);
+      color: var(--text-primary);
+    }
+
+    .chapter-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(224, 228, 232, 0.2);
+      flex-shrink: 0;
+      transition: background 0.25s ease;
+    }
+
+    .chapter-card.is-active .chapter-dot {
+      background: var(--card-accent, var(--face-sfra));
+    }
+
+    .chapter-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .chapter-idx {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.65rem;
+      color: var(--text-muted);
+    }
+
+    .chapter-name {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .footer-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 2px;
+      background: rgba(224, 228, 232, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      width: 16.66%;
+      height: 100%;
+      background: linear-gradient(
+        90deg,
+        var(--face-sfra),
+        var(--face-predict),
+        var(--face-route),
+        var(--face-guide),
+        var(--face-data),
+        var(--face-forward)
+      );
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+
+    .footer-row {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.68rem;
+      color: var(--text-muted);
+    }
+
+    .footer-right {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .sensitivity-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-secondary);
+    }
+
+    .sensitivity-control input[type="range"] {
+      width: 92px;
+      accent-color: var(--cta-green);
+      cursor: pointer;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(10, 12, 15, 0.84);
+    }
+
+    .modal-card {
+      width: min(520px, 100%);
+      padding: 26px;
+      border-radius: 18px;
+      background: #141920;
+      border: 1px solid var(--border-strong);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .modal-close:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .modal-card h2 {
+      margin: 0 0 10px;
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 1.45rem;
+    }
+
+    .modal-desc {
+      margin: 0 0 18px;
+      color: var(--text-secondary);
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+
+    .modal-stats {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat-box {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-label {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .stat-value {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: var(--text-primary);
+    }
+
+    /* Info Slide-Over Drawer (About / Why / Who Needs It) */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      justify-content: flex-end;
+      background: rgba(10, 12, 15, 0.72);
+    }
+
+    .side-drawer {
+      width: min(440px, 100%);
+      height: 100%;
+      background: #141920;
+      border-left: 1px solid var(--border-strong);
+      padding: 26px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+    }
+
+    .drawer-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .drawer-tab {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font: inherit;
+      font-size: 0.76rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .drawer-tab.is-active {
+      background: var(--bg-surface);
+      border-color: rgba(207, 168, 107, 0.45);
+      color: var(--text-primary);
+    }
+
+    .drawer-title {
+      margin: 0;
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 1.5rem;
+      line-height: 1.15;
+    }
+
+    .drawer-summary {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 0.94rem;
+      line-height: 1.6;
+    }
+
+    .drawer-points {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .drawer-points li {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      font-size: 0.86rem;
+      line-height: 1.5;
+      color: var(--text-primary);
+    }
+
+    .drawer-points li strong {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--cta-green);
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.84rem;
+    }
+
+    .drawer-actions {
+      margin-top: auto;
+      padding-top: 12px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Responsive */
+    @media (max-width: 920px) {
+      .brand-sub,
+      .nav-links,
+      .sensitivity-control {
+        display: none;
+      }
+
+      .stage-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+        align-content: center;
+      }
+
+      .cube-stage {
+        height: 36vh;
+        min-height: 250px;
+      }
+
+      :root {
+        --cube-size: clamp(165px, 34vw, 220px);
+      }
+
+      .chapter-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .footer-row {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="sticky-viewport">
+    <!-- Matte atmospheric background layers -->
+    <div class="bg-ambient" aria-hidden="true"></div>
+    <div class="bg-grid-lines" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+    </div>
+
+    <!-- Top Navigation -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#top" class="brand" id="brand-reset">
+          <span class="brand-badge">SiFRA</span>
+          <span class="brand-sub">SafeRoute AI</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <button type="button" class="nav-link" data-drawer="about">About the App</button>
+          <button type="button" class="nav-link" data-drawer="why">Why This App</button>
+          <button type="button" class="nav-link" data-drawer="who">Who Needs It?</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <div class="segmented" role="group" aria-label="Rotation mode">
+            <button
+              type="button"
+              class="seg-btn is-active"
+              id="btn-continuous"
+              data-mode="continuous"
+              aria-pressed="true"
+            >
+              Continuous
+            </button>
+            <button
+              type="button"
+              class="seg-btn"
+              id="btn-preset"
+              data-mode="preset"
+              aria-pressed="false"
+            >
+              Preset
+            </button>
+          </div>
+
+          <button type="button" class="nav-cta" id="open-demo-btn">Explore Demo</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Split Stage -->
+    <main class="stage-grid">
+      <!-- Left Column: Dynamic Editorial Content -->
+      <section class="editorial-pane" id="editorial-pane" aria-live="polite">
+        <div class="eyebrow-row">
+          <span class="eyebrow" id="editorial-eyebrow">00 // SAFEROUTE AI</span>
+        </div>
+
+        <div class="headline-wrap">
+          <h1 class="headline" id="editorial-headline">SiFRA</h1>
+        </div>
+
+        <p class="subheadline" id="editorial-subheadline">
+          SafeRoute AI — Understand road safety from any video.
+        </p>
+
+        <p class="body-copy" id="editorial-body">
+          Turn any traffic camera clip into clear safety alerts, driving tips, and a simple 0–100 score. Scroll or drag the cube to explore the 6 safety categories, or click Explore Demo to analyze a video.
+        </p>
+
+        <div class="cta-row">
+          <button type="button" class="primary-cta" id="primary-cta-btn">
+            <span id="primary-cta-label">Explore Core Model</span>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button type="button" class="reset-drag-btn hidden" id="reset-angle-btn">
+            Reset Orientation
+          </button>
+        </div>
+
+        <p class="cta-micro">
+          Scroll or drag the cube to view each category · Click Explore Demo to upload &amp; analyze a video
+        </p>
+      </section>
+
+      <!-- Right Column: Unrestricted 3D Cube Stage -->
+      <section class="cube-stage" id="cube-stage" aria-label="Interactive 3D SiFRA cube">
+        <div class="cube-glow" id="cube-glow" aria-hidden="true"></div>
+
+        <!-- Dashed elliptical orbit ring on floor plane -->
+        <div class="orbit-ring" aria-hidden="true">
+          <div class="orbit-ring-inner"></div>
+        </div>
+
+        <div class="cube-perspective" id="cube-perspective">
+          <div class="cube" id="cube">
+            <!-- Face 0: Front (+Z) -->
+            <article class="cube-face face-front" data-face="sfra">
+              <div class="face-header">
+                <span class="face-code">01 / OVERVIEW</span>
+                <span class="face-tag">SAFEROUTE AI</span>
+              </div>
+              <div class="face-title">SiFRA</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" fill="none" d="M12 66 H66 V40 H134 V26 H204" />
+                  <circle class="chart-node" cx="12" cy="66" r="3.5" />
+                  <circle class="chart-node" cx="66" cy="40" r="3" />
+                  <circle class="chart-node" cx="134" cy="26" r="3" />
+                  <circle class="chart-node" cx="204" cy="26" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>VIDEO SAFETY AI</span>
+                <span>CLEAR INSIGHTS</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+
+            <!-- Face 1: Right (+X) -->
+            <article class="cube-face face-right" data-face="predict">
+              <div class="face-header">
+                <span class="face-code">02 / BEHAVIOUR</span>
+                <span class="face-tag">TRACKING</span>
+              </div>
+              <div class="face-title">RASH DRIVING</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" fill="none" d="M12 64 H54 V46 H112 V34 H162 V18 H206" />
+                  <circle class="chart-node" cx="12" cy="64" r="3.5" />
+                  <circle class="chart-node" cx="112" cy="34" r="3" />
+                  <circle class="chart-node" cx="206" cy="18" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>SPEED &amp; SWERVING</span>
+                <span>LANE SAFETY</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+
+            <!-- Face 2: Back (-Z) -->
+            <article class="cube-face face-back" data-face="route">
+              <div class="face-header">
+                <span class="face-code">03 / PROXIMITY</span>
+                <span class="face-tag">EARLY ALERT</span>
+              </div>
+              <div class="face-title">COLLISIONS</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" fill="none" d="M12 58 H74 V32 H140 V48 H206" />
+                  <circle class="chart-node" cx="12" cy="58" r="3.5" />
+                  <circle class="chart-node" cx="74" cy="32" r="3" />
+                  <circle class="chart-node" cx="140" cy="48" r="3" />
+                  <circle class="chart-node" cx="206" cy="48" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>TAILGATING CHECK</span>
+                <span>NEAR-MISS RISK</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+
+            <!-- Face 3: Left (-X) -->
+            <article class="cube-face face-left" data-face="guide">
+              <div class="face-header">
+                <span class="face-code">04 / ROADWAY</span>
+                <span class="face-tag">DETECTION</span>
+              </div>
+              <div class="face-title">ROAD HAZARDS</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" fill="none" d="M12 62 H82 V46 H148 V24 H206" />
+                  <circle class="chart-node" cx="12" cy="62" r="3.5" />
+                  <circle class="chart-node" cx="82" cy="46" r="3" />
+                  <circle class="chart-node" cx="148" cy="24" r="3" />
+                  <circle class="chart-node" cx="206" cy="24" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>POTHOLES &amp; STOPS</span>
+                <span>PEDESTRIANS</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+
+            <!-- Face 4: Top (-Y) -->
+            <article class="cube-face face-top" data-face="data">
+              <div class="face-header">
+                <span class="face-code">05 / GUIDANCE</span>
+                <span class="face-tag">0–100 GRADE</span>
+              </div>
+              <div class="face-title">SAFETY SCORE</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" fill="none" d="M12 60 H62 V36 H128 V42 H206" />
+                  <circle class="chart-node" cx="12" cy="60" r="3.5" />
+                  <circle class="chart-node" cx="62" cy="36" r="3" />
+                  <circle class="chart-node" cx="128" cy="42" r="3" />
+                  <circle class="chart-node" cx="206" cy="42" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>CLEAR FEEDBACK</span>
+                <span>ACTION TIPS</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+
+            <!-- Face 5: Bottom (+Y) -->
+            <article class="cube-face face-bottom" data-face="forward">
+              <div class="face-header">
+                <span class="face-code">06 / REPORTING</span>
+                <span class="face-tag">SIMULATION</span>
+              </div>
+              <div class="face-title">VIOLATIONS</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" fill="none" d="M12 68 H68 V46 H138 V26 H206" />
+                  <circle class="chart-node" cx="12" cy="68" r="3.5" />
+                  <circle class="chart-node" cx="68" cy="46" r="3" />
+                  <circle class="chart-node" cx="138" cy="26" r="3" />
+                  <circle class="chart-node" cx="206" cy="26" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>EVIDENCE CLIPS</span>
+                <span>PENALTY DEMO</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Chapter Cards + Continuous Footer -->
+    <footer class="bottom-dock">
+      <div class="chapter-strip" id="chapter-strip" role="tablist" aria-label="Cube faces">
+        <button type="button" class="chapter-card is-active" data-face="sfra">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">01</span>
+            <span class="chapter-name">SiFRA</span>
+          </span>
+        </button>
+        <button type="button" class="chapter-card" data-face="predict">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">02</span>
+            <span class="chapter-name">RASH DRIVING</span>
+          </span>
+        </button>
+        <button type="button" class="chapter-card" data-face="route">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">03</span>
+            <span class="chapter-name">COLLISIONS</span>
+          </span>
+        </button>
+        <button type="button" class="chapter-card" data-face="guide">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">04</span>
+            <span class="chapter-name">HAZARDS</span>
+          </span>
+        </button>
+        <button type="button" class="chapter-card" data-face="data">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">05</span>
+            <span class="chapter-name">SAFETY SCORE</span>
+          </span>
+        </button>
+        <button type="button" class="chapter-card" data-face="forward">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">06</span>
+            <span class="chapter-name">VIOLATIONS</span>
+          </span>
+        </button>
+      </div>
+
+      <div class="footer-meta">
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="footer-row">
+          <div class="footer-right">
+            <label class="sensitivity-control" for="sensitivity">
+              <span>Sensitivity</span>
+              <input type="range" id="sensitivity" min="0.4" max="2.2" step="0.1" value="1.0" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Category Details Modal -->
+  <div class="modal-backdrop hidden" id="demo-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="eyebrow" id="modal-eyebrow">01 // OVERVIEW</span>
+        <button type="button" class="modal-close" id="close-demo-btn" aria-label="Close modal">✕</button>
+      </div>
+      <h2 id="modal-title">SiFRA — SafeRoute AI</h2>
+      <p class="modal-desc" id="modal-desc">
+        Upload any traffic camera video to spot unsafe driving, road hazards, and collision risks in plain language.
+      </p>
+      <div class="modal-stats" id="modal-category-boxes">
+        <div class="stat-box">
+          <span class="stat-label" id="modal-box1-label">What This Category Checks</span>
+          <span class="stat-value" id="modal-box1-value">Vehicles, pedestrians, speeds, lane changes, and road obstructions</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label" id="modal-box2-label">What You Get</span>
+          <span class="stat-value" id="modal-box2-value">Timestamped alerts, plain-English safety tips, and a 0–100 score</span>
+        </div>
+      </div>
+      <div class="modal-actions" style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="primary-cta" id="modal-open-demo-btn">Analyze a Video →</button>
+        <button type="button" class="reset-drag-btn" id="modal-resume-btn">Back to Cube</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info Drawer (About the App / Why This App / Who Needs It?) -->
+  <div class="drawer-backdrop hidden" id="info-drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <aside class="side-drawer">
+      <div class="modal-head">
+        <div class="drawer-tabs" role="tablist" aria-label="App information">
+          <button type="button" class="drawer-tab" data-drawer-tab="about">About the App</button>
+          <button type="button" class="drawer-tab" data-drawer-tab="why">Why This App</button>
+          <button type="button" class="drawer-tab" data-drawer-tab="who">Who Needs It?</button>
+        </div>
+        <button type="button" class="modal-close" id="close-drawer-btn" aria-label="Close drawer">✕</button>
+      </div>
+      <span class="eyebrow" id="drawer-eyebrow">ABOUT THE APP</span>
+      <h2 class="drawer-title" id="drawer-title">What is SiFRA (SafeRoute AI)?</h2>
+      <p class="drawer-summary" id="drawer-summary"></p>
+      <ul class="drawer-points" id="drawer-points"></ul>
+      <div class="drawer-actions">
+        <button type="button" class="primary-cta" id="drawer-open-demo-btn">Try Video Analysis →</button>
+        <button type="button" class="reset-drag-btn" id="drawer-close-action">Back to Cube</button>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      function quatIdentity() {
+        return [1, 0, 0, 0];
+      }
+
+      function quatNormalize(q) {
+        const len = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+        return [q[0] / len, q[1] / len, q[2] / len, q[3] / len];
+      }
+
+      function quatMultiply(a, b) {
+        const [aw, ax, ay, az] = a;
+        const [bw, bx, by, bz] = b;
+        return [
+          aw * bw - ax * bx - ay * by - az * bz,
+          aw * bx + ax * bw + ay * bz - az * by,
+          aw * by - ax * bz + ay * bw + az * bx,
+          aw * bz + ax * by - ay * bx + az * bw,
+        ];
+      }
+
+      function quatFromAxisAngle(ax, ay, az, angleRad) {
+        const len = Math.hypot(ax, ay, az);
+        if (len < 1e-8 || Math.abs(angleRad) < 1e-8) {
+          return quatIdentity();
+        }
+        const half = angleRad * 0.5;
+        const s = Math.sin(half) / len;
+        return [Math.cos(half), ax * s, ay * s, az * s];
+      }
+
+      function quatFromEulerDeg(pitchDeg, yawDeg, rollDeg = 0) {
+        const rad = Math.PI / 180;
+        const qx = quatFromAxisAngle(1, 0, 0, pitchDeg * rad);
+        const qy = quatFromAxisAngle(0, 1, 0, yawDeg * rad);
+        const qz = quatFromAxisAngle(0, 0, 1, rollDeg * rad);
+        return quatNormalize(quatMultiply(qy, quatMultiply(qx, qz)));
+      }
+
+      function quatSlerp(a, b, t) {
+        let [aw, ax, ay, az] = a;
+        let [bw, bx, by, bz] = b;
+        let dot = aw * bw + ax * bx + ay * by + az * bz;
+
+        if (dot < 0) {
+          dot = -dot;
+          bw = -bw;
+          bx = -bx;
+          by = -by;
+          bz = -bz;
+        }
+
+        if (dot > 0.9995) {
+          return quatNormalize([
+            aw + (bw - aw) * t,
+            ax + (bx - ax) * t,
+            ay + (by - ay) * t,
+            az + (bz - az) * t,
+          ]);
+        }
+
+        const theta0 = Math.acos(Math.min(1, Math.max(-1, dot)));
+        const theta = theta0 * t;
+        const sinTheta = Math.sin(theta);
+        const sinTheta0 = Math.sin(theta0);
+        const s0 = Math.cos(theta) - (dot * sinTheta) / sinTheta0;
+        const s1 = sinTheta / sinTheta0;
+
+        return [
+          s0 * aw + s1 * bw,
+          s0 * ax + s1 * bx,
+          s0 * ay + s1 * by,
+          s0 * az + s1 * bz,
+        ];
+      }
+
+      function quatToMatrix3d(q) {
+        const [w, x, y, z] = q;
+        const xx = x * x;
+        const yy = y * y;
+        const zz = z * z;
+        const xy = x * y;
+        const xz = x * z;
+        const yz = y * z;
+        const wx = w * x;
+        const wy = w * y;
+        const wz = w * z;
+
+        const m00 = 1 - 2 * (yy + zz);
+        const m01 = 2 * (xy + wz);
+        const m02 = 2 * (xz - wy);
+
+        const m10 = 2 * (xy - wz);
+        const m11 = 1 - 2 * (xx + zz);
+        const m12 = 2 * (yz + wx);
+
+        const m20 = 2 * (xz + wy);
+        const m21 = 2 * (yz - wx);
+        const m22 = 1 - 2 * (xx + yy);
+
+        return `matrix3d(${m00.toFixed(6)},${m01.toFixed(6)},${m02.toFixed(6)},0,${m10.toFixed(6)},${m11.toFixed(6)},${m12.toFixed(6)},0,${m20.toFixed(6)},${m21.toFixed(6)},${m22.toFixed(6)},0,0,0,0,1)`;
+      }
+
+      function rotateVecByQuat(v, q) {
+        const [w, qx, qy, qz] = q;
+        const [vx, vy, vz] = v;
+        const tx = 2 * (qy * vz - qz * vy);
+        const ty = 2 * (qz * vx - qx * vz);
+        const tz = 2 * (qx * vy - qy * vx);
+        return [
+          vx + w * tx + (qy * tz - qz * ty),
+          vy + w * ty + (qz * tx - qx * tz),
+          vz + w * tz + (qx * ty - qy * tx),
+        ];
+      }
+
+      const FACES = [
+        {
+          id: 'sfra',
+          name: 'SiFRA',
+          normal: [0, 0, 1],
+          targetQuat: quatFromEulerDeg(0, 0, 0),
+          accent: '#d8f98a',
+          glow: 'rgba(216, 249, 138, 0.12)',
+          eyebrow: '01 // OVERVIEW',
+          headline: 'See every road risk in one place.',
+          subheadline: 'Simple AI safety analysis from any traffic video.',
+          body: 'Upload a traffic camera clip and SiFRA automatically tracks vehicles and pedestrians, spots risky driving, and gives you clear feedback anyone can read.',
+          cta: 'Explore Core Model',
+          modalTitle: 'SiFRA — Complete Video Safety Overview',
+          modalDesc: 'SiFRA turns raw traffic camera footage into an easy-to-understand safety review in three steps: detect road users, track how they move, and highlight risks with simple advice.',
+          checks: 'Cars, buses, trucks, motorcycles, bicycles, pedestrians, and roadway hazards across the entire clip.',
+          outputs: 'Video playback with clear detection boxes, timestamped alerts, corrective tips, and a 0–100 safety score.',
+        },
+        {
+          id: 'predict',
+          name: 'RASH DRIVING',
+          normal: [1, 0, 0],
+          targetQuat: quatFromEulerDeg(0, -90, 0),
+          accent: '#a38cea',
+          glow: 'rgba(163, 140, 234, 0.12)',
+          eyebrow: '02 // BEHAVIOUR',
+          headline: 'Catch rash driving before it causes harm.',
+          subheadline: 'Spotting speeding, swerving, and reckless turns.',
+          body: 'By watching how each vehicle moves over multiple frames, SiFRA separates real aggressive manoeuvres from normal traffic flow.',
+          cta: 'Explore Rash Driving',
+          modalTitle: 'Rash Driving & Unsafe Maneuvers',
+          modalDesc: 'This category watches multi-frame vehicle paths to flag reckless driving habits rather than guessing from a single frame.',
+          checks: 'Overspeeding proxies, zig-zag swerving, sudden braking, dangerous lane changes, wrong-way driving, and risky overtaking.',
+          outputs: 'Exact timestamp, vehicle ID, clear explanation of why the move is risky, and a corrective driving tip.',
+        },
+        {
+          id: 'route',
+          name: 'COLLISIONS',
+          normal: [0, 0, -1],
+          targetQuat: quatFromEulerDeg(0, 180, 0),
+          accent: '#96ddeb',
+          glow: 'rgba(150, 221, 235, 0.12)',
+          eyebrow: '03 // PROXIMITY',
+          headline: 'Spot near-misses and tailgating early.',
+          subheadline: 'Measure safe spacing between vehicles and people.',
+          body: 'SiFRA checks when vehicles follow too closely or approach each other or pedestrians on a converging path.',
+          cta: 'Explore Collisions',
+          modalTitle: 'Collision Risk & Tailgating Detection',
+          modalDesc: 'Detects unsafe gaps and converging paths between cars, two-wheelers, and pedestrians before an impact occurs.',
+          checks: 'Tailgating distance breaches, rear-end closing speed, converging vehicle paths, and pedestrian-vehicle proximity.',
+          outputs: 'High/Critical proximity warnings, click-to-jump timestamps, and immediate separation guidance.',
+        },
+        {
+          id: 'guide',
+          name: 'ROAD HAZARDS',
+          normal: [-1, 0, 0],
+          targetQuat: quatFromEulerDeg(0, 90, 0),
+          accent: '#f5bd93',
+          glow: 'rgba(245, 189, 147, 0.12)',
+          eyebrow: '04 // ROADWAY',
+          headline: 'Detect potholes, stops, and pedestrians.',
+          subheadline: 'Keep every driver aware of what lies ahead.',
+          body: 'Flags pedestrians entering active lanes, vehicles stopped in unsafe spots, and damaged road surfaces or obstructions.',
+          cta: 'Explore Hazards',
+          modalTitle: 'Road Hazards & Vulnerable Road Users',
+          modalDesc: 'Scans the roadway corridor for unexpected obstacles and unprotected people sharing the road.',
+          checks: 'Pedestrians/cyclists in travel lanes, stalled vehicles blocking moving traffic, and localized potholes or debris.',
+          outputs: 'Highlighted roadway hazard boxes, severity levels, and yield/avoidance instructions.',
+        },
+        {
+          id: 'data',
+          name: 'SAFETY SCORE',
+          normal: [0, -1, 0],
+          targetQuat: quatFromEulerDeg(-90, 0, 0),
+          accent: '#e8ecd7',
+          glow: 'rgba(232, 236, 215, 0.11)',
+          eyebrow: '05 // GUIDANCE',
+          headline: 'A clear 0–100 score anyone can read.',
+          subheadline: 'Transparent scoring with practical driving feedback.',
+          body: 'Every clip receives an explainable safety grade based on the number, severity, and type of events observed—plus downloadable reports.',
+          cta: 'Explore Safety Score',
+          modalTitle: 'Safety Score & Corrective Interventions',
+          modalDesc: 'Instead of a black-box number, SiFRA shows the exact formula behind the 0–100 score and gives plain advice for each issue.',
+          checks: 'Event count, severity weights (Low to Critical), repeat violations per vehicle, and safe-driving ratio.',
+          outputs: '0–100 score, risk grade (Safe to Critical), session comparisons, and JSON/Markdown/CSV reports.',
+        },
+        {
+          id: 'forward',
+          name: 'VIOLATIONS',
+          normal: [0, 1, 0],
+          targetQuat: quatFromEulerDeg(90, 0, 0),
+          accent: '#8ba9f5',
+          glow: 'rgba(139, 169, 245, 0.12)',
+          eyebrow: '06 // REPORTING',
+          headline: 'Review evidence and simulate violation reports.',
+          subheadline: 'Human-reviewed incident logs with captured snapshots.',
+          body: 'Flagged violations automatically save an evidence frame so reviewers can approve, reject, and test a simulated penalty workflow.',
+          cta: 'Explore Violations',
+          modalTitle: 'Violation Reporting & Simulated Penalty Workflow',
+          modalDesc: 'Bridges AI detection with human review: every flagged violation generates a structured record with its snapshot frame for review.',
+          checks: 'Violation category, timestamp, confidence score, and captured evidence frame from the video.',
+          outputs: 'Approve/Reject controls, configurable illustrative penalty simulation, and confirmation receipts (prototype only).',
+        },
+      ];
+
+      const HERO_QUAT = quatFromEulerDeg(-18, 28, 0);
+
+      const INTRO_COPY = {
+        eyebrow: '00 // SAFEROUTE AI',
+        headline: 'SiFRA',
+        subheadline: 'SafeRoute AI — Understand road safety from any video.',
+        body: 'Turn any traffic camera clip into clear safety alerts, driving tips, and a simple 0–100 score. Scroll or drag the cube to explore the 6 safety categories, or click Explore Demo to analyze a video.',
+        cta: 'Explore Core Model',
+        accent: '#d8f98a',
+        glow: 'rgba(216, 249, 138, 0.12)',
+      };
+
+      const DRAWER_CONTENT = {
+        about: {
+          eyebrow: 'ABOUT THE APP',
+          title: 'What is SiFRA (SafeRoute AI)?',
+          summary: 'SiFRA is an easy-to-use road safety video analyzer. Upload any traffic camera video and the AI automatically tracks vehicles and pedestrians, flags unsafe driving, and summarizes what happened in plain English.',
+          points: [
+            { title: '1. Upload Any Road Video', text: 'Supports MP4, AVI, MOV, MKV, and WebM traffic clips, plus a built-in sample video if you want to test immediately.' },
+            { title: '2. Automatic Detection & Tracking', text: 'Pretrained computer vision spots cars, buses, motorcycles, pedestrians, and road hazards across frames.' },
+            { title: '3. Plain-English Alerts & Score', text: 'Produces timestamped warnings, corrective driving tips, evidence snapshots, a 0–100 safety score, and downloadable reports.' },
+          ],
+        },
+        why: {
+          eyebrow: 'WHY THIS APP',
+          title: 'Why SafeRoute AI Matters',
+          summary: 'Most road cameras only record footage passively—people only review it after an accident happens. SiFRA turns raw video into proactive safety intelligence anyone can understand.',
+          points: [
+            { title: 'Catch Risks Early', text: 'Identifies rash swerving, tailgating, wrong-way driving, and pedestrian near-misses before they turn into crashes.' },
+            { title: 'Clear Reasons, Not Just Numbers', text: 'Every alert explains why the moment is dangerous and gives a practical corrective action for the driver.' },
+            { title: 'Transparent & Verifiable', text: 'Shows exact video timestamps, evidence snapshots, and the exact formula behind every safety score.' },
+          ],
+        },
+        who: {
+          eyebrow: 'WHO NEEDS IT?',
+          title: 'Who Benefits from SiFRA?',
+          summary: 'Designed so both everyday people and safety teams can analyze traffic footage without needing technical expertise.',
+          points: [
+            { title: 'Fleet & Logistics Operators', text: 'Review dashcam or hub footage to coach drivers, reduce risky braking/swerving, and lower accident costs.' },
+            { title: 'City Traffic & Municipal Teams', text: 'Monitor intersections for hotspots, wrong-way violations, stalled vehicles, and damaged road surfaces.' },
+            { title: 'Driving Schools & Everyday Drivers', text: 'Get a clear 0–100 safety score and simple corrective driving feedback from recorded practice or commute clips.' },
+          ],
+        },
+      };
+
+      const cubeEl = document.getElementById('cube');
+      const stageEl = document.getElementById('cube-stage');
+      const cubeGlowEl = document.getElementById('cube-glow');
+      const btnContinuous = document.getElementById('btn-continuous');
+      const btnPreset = document.getElementById('btn-preset');
+      const btnResetAngle = document.getElementById('reset-angle-btn');
+      const brandResetEl = document.getElementById('brand-reset');
+      const sensitivityInput = document.getElementById('sensitivity');
+
+      const editorialPaneEl = document.getElementById('editorial-pane');
+      const eyebrowEl = document.getElementById('editorial-eyebrow');
+      const headlineEl = document.getElementById('editorial-headline');
+      const subheadlineEl = document.getElementById('editorial-subheadline');
+      const bodyEl = document.getElementById('editorial-body');
+      const ctaLabelEl = document.getElementById('primary-cta-label');
+
+      const progressFillEl = document.getElementById('progress-fill');
+
+      const chapterCards = Array.from(document.querySelectorAll('.chapter-card'));
+      const demoModalEl = document.getElementById('demo-modal');
+      const modalEyebrowEl = document.getElementById('modal-eyebrow');
+      const modalTitleEl = document.getElementById('modal-title');
+      const modalDescEl = document.getElementById('modal-desc');
+      const modalBox1LabelEl = document.getElementById('modal-box1-label');
+      const modalBox1ValueEl = document.getElementById('modal-box1-value');
+      const modalBox2LabelEl = document.getElementById('modal-box2-label');
+      const modalBox2ValueEl = document.getElementById('modal-box2-value');
+      const modalCatBoxesEl = document.getElementById('modal-category-boxes');
+      const modalOpenDemoBtn = document.getElementById('modal-open-demo-btn');
+
+      const infoDrawerBackdropEl = document.getElementById('info-drawer-backdrop');
+      const drawerEyebrowEl = document.getElementById('drawer-eyebrow');
+      const drawerTitleEl = document.getElementById('drawer-title');
+      const drawerSummaryEl = document.getElementById('drawer-summary');
+      const drawerPointsEl = document.getElementById('drawer-points');
+      const drawerTabs = Array.from(document.querySelectorAll('.drawer-tab'));
+
+      let activeCategoryFace = FACES[0];
+
+      const faceNodes = FACES.map((face) => {
+        const el = document.querySelector(`.cube-face[data-face="${face.id}"]`);
+        return {
+          face,
+          shadeEl: el ? el.querySelector('.face-shade') : null,
+        };
+      });
+
+      chapterCards.forEach((card) => {
+        const face = FACES.find((f) => f.id === card.dataset.face);
+        if (face) card.style.setProperty('--card-accent', face.accent);
+      });
+
+      const lightLen = Math.hypot(-0.38, -0.45, 0.81);
+      const lightDir = [-0.38 / lightLen, -0.45 / lightLen, 0.81 / lightLen];
+
+      let currentQuat = HERO_QUAT.slice();
+      let targetQuat = HERO_QUAT.slice();
+
+      let velX = 0;
+      let velY = 0;
+      let sensitivity = parseFloat(sensitivityInput.value) || 1.0;
+
+      let mode = 'continuous';
+      let isSlerpingToTarget = false;
+      let hasInteracted = false;
+      let presetIndex = 0;
+      let presetCooldown = 0;
+
+      let isDragging = false;
+      let lastPointerX = 0;
+      let lastPointerY = 0;
+      const keysHeld = new Set();
+
+      let activeCopyKey = '';
+      let copyTimer = null;
+
+      function updateEditorial(copyKey, data) {
+        if (copyKey === activeCopyKey) return;
+        activeCopyKey = copyKey;
+
+        document.documentElement.style.setProperty('--accent', data.accent);
+        cubeGlowEl.style.background = `radial-gradient(circle, ${data.glow} 0%, rgba(207, 168, 107, 0.04) 44%, transparent 72%)`;
+
+        editorialPaneEl.classList.add('is-transitioning');
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          eyebrowEl.textContent = data.eyebrow;
+          headlineEl.textContent = data.headline;
+          subheadlineEl.textContent = data.subheadline;
+          bodyEl.textContent = data.body;
+          ctaLabelEl.textContent = data.cta;
+          editorialPaneEl.classList.remove('is-transitioning');
+        }, 110);
+      }
+
+      function setMode(nextMode) {
+        mode = nextMode;
+        isSlerpingToTarget = false;
+        const isCont = mode === 'continuous';
+
+        btnContinuous.classList.toggle('is-active', isCont);
+        btnContinuous.setAttribute('aria-pressed', String(isCont));
+        btnPreset.classList.toggle('is-active', !isCont);
+        btnPreset.setAttribute('aria-pressed', String(!isCont));
+
+        if (!isCont) {
+          velX = 0;
+          velY = 0;
+          hasInteracted = true;
+          targetQuat = FACES[presetIndex].targetQuat.slice();
+          btnResetAngle.classList.remove('hidden');
+        }
+      }
+
+      function focusFace(faceId) {
+        const idx = FACES.findIndex((f) => f.id === faceId);
+        if (idx === -1) return;
+        velX = 0;
+        velY = 0;
+        hasInteracted = true;
+        presetIndex = idx;
+        targetQuat = FACES[idx].targetQuat.slice();
+        isSlerpingToTarget = true;
+        btnResetAngle.classList.remove('hidden');
+      }
+
+      function resetOrientation() {
+        velX = 0;
+        velY = 0;
+        if (mode === 'preset') {
+          presetIndex = 0;
+          hasInteracted = true;
+          targetQuat = FACES[0].targetQuat.slice();
+        } else {
+          hasInteracted = false;
+          targetQuat = HERO_QUAT.slice();
+          isSlerpingToTarget = true;
+          btnResetAngle.classList.add('hidden');
+        }
+      }
+
+      btnContinuous.addEventListener('click', () => setMode('continuous'));
+      btnPreset.addEventListener('click', () => setMode('preset'));
+      btnResetAngle.addEventListener('click', resetOrientation);
+      brandResetEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        resetOrientation();
+      });
+
+      sensitivityInput.addEventListener('input', () => {
+        sensitivity = parseFloat(sensitivityInput.value) || 1.0;
+      });
+
+      chapterCards.forEach((card) => {
+        card.addEventListener('click', () => focusFace(card.dataset.face));
+      });
+
+      function openDrawer(tabKey = 'about') {
+        const info = DRAWER_CONTENT[tabKey] || DRAWER_CONTENT.about;
+        drawerEyebrowEl.textContent = info.eyebrow;
+        drawerTitleEl.textContent = info.title;
+        drawerSummaryEl.textContent = info.summary;
+        drawerPointsEl.innerHTML = info.points
+          .map((pt) => `<li><strong>${pt.title}</strong>${pt.text}</li>`)
+          .join('');
+        drawerTabs.forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.drawerTab === tabKey);
+        });
+        infoDrawerBackdropEl.classList.remove('hidden');
+      }
+
+      function closeDrawer() {
+        infoDrawerBackdropEl.classList.add('hidden');
+      }
+
+      document.querySelectorAll('.nav-link[data-drawer]').forEach((btn) => {
+        btn.addEventListener('click', () => openDrawer(btn.dataset.drawer));
+      });
+      drawerTabs.forEach((btn) => {
+        btn.addEventListener('click', () => openDrawer(btn.dataset.drawerTab));
+      });
+      document.getElementById('close-drawer-btn').addEventListener('click', closeDrawer);
+      document.getElementById('drawer-close-action').addEventListener('click', closeDrawer);
+      document.getElementById('drawer-open-demo-btn').addEventListener('click', () => {
+        closeDrawer();
+        enterSafeRouteDemo();
+      });
+      infoDrawerBackdropEl.addEventListener('click', (e) => {
+        if (e.target === infoDrawerBackdropEl) closeDrawer();
+      });
+
+      function openCategoryModal() {
+        const cat = activeCategoryFace || FACES[0];
+        modalEyebrowEl.textContent = cat.eyebrow;
+        modalTitleEl.textContent = cat.modalTitle;
+        modalDescEl.textContent = cat.modalDesc;
+        modalBox1LabelEl.textContent = 'What This Category Checks';
+        modalBox1ValueEl.textContent = cat.checks;
+        modalBox2LabelEl.textContent = 'What You Get';
+        modalBox2ValueEl.textContent = cat.outputs;
+        modalCatBoxesEl.style.display = 'grid';
+        modalOpenDemoBtn.style.display = 'inline-flex';
+        demoModalEl.classList.remove('hidden');
+      }
+      function closeModal() {
+        demoModalEl.classList.add('hidden');
+      }
+
+      async function enterSafeRouteDemo() {
+        const apiBase = window.location.protocol === 'file:' ? 'http://127.0.0.1:8000' : '';
+        const btn = document.getElementById('open-demo-btn');
+        const origLabel = btn.textContent;
+        btn.textContent = 'Connecting...';
+        btn.disabled = true;
+        try {
+          const resp = await fetch(`${apiBase}/api/health`, { cache: 'no-store' });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          document.body.style.transition = 'opacity 0.25s ease';
+          document.body.style.opacity = '0';
+          setTimeout(() => {
+            window.location.href = `${apiBase}/demo`;
+          }, 220);
+        } catch (err) {
+          btn.textContent = origLabel;
+          btn.disabled = false;
+          modalEyebrowEl.textContent = 'BACKEND CONNECTION ERROR';
+          modalTitleEl.textContent = 'SafeRoute AI Backend Offline';
+          modalDescEl.textContent = `Could not connect to the FastAPI backend (${err.message}). Start the server with "python run_backend.py" inside SafeRoute AI, then click Explore Demo again.`;
+          modalCatBoxesEl.style.display = 'none';
+          modalOpenDemoBtn.style.display = 'none';
+          demoModalEl.classList.remove('hidden');
+        }
+      }
+
+      document.getElementById('open-demo-btn').addEventListener('click', enterSafeRouteDemo);
+      document.getElementById('primary-cta-btn').addEventListener('click', openCategoryModal);
+      modalOpenDemoBtn.addEventListener('click', () => {
+        closeModal();
+        enterSafeRouteDemo();
+      });
+      document.getElementById('close-demo-btn').addEventListener('click', closeModal);
+      document.getElementById('modal-resume-btn').addEventListener('click', closeModal);
+      demoModalEl.addEventListener('click', (e) => {
+        if (e.target === demoModalEl) closeModal();
+      });
+
+      function normalizeWheelDelta(event) {
+        let dx = event.deltaX;
+        let dy = event.deltaY;
+
+        if (event.deltaMode === 1) {
+          dx *= 16;
+          dy *= 16;
+        } else if (event.deltaMode === 2) {
+          dx *= 400;
+          dy *= 400;
+        }
+
+        if (event.shiftKey && Math.abs(dx) < 0.5) {
+          dx = dy;
+          dy = 0;
+        }
+
+        return { dx, dy };
+      }
+
+      function applyContinuousRotation(dx, dy) {
+        isSlerpingToTarget = false;
+        hasInteracted = true;
+        btnResetAngle.classList.remove('hidden');
+
+        const gain = 0.0042 * sensitivity;
+        const impulseX = dy * gain;
+        const impulseY = -dx * gain;
+
+        const deltaAngle = Math.hypot(impulseX, impulseY);
+        if (deltaAngle > 1e-6) {
+          const qDelta = quatFromAxisAngle(impulseX, impulseY, 0, deltaAngle);
+          currentQuat = quatNormalize(quatMultiply(qDelta, currentQuat));
+        }
+
+        velX = velX * 0.45 + impulseX * 16;
+        velY = velY * 0.45 + impulseY * 16;
+      }
+
+      function triggerPresetStep(dx, dy) {
+        if (presetCooldown > 0) return;
+        const dominant = Math.abs(dy) >= Math.abs(dx) ? dy : dx;
+        if (Math.abs(dominant) < 6) return;
+
+        hasInteracted = true;
+        btnResetAngle.classList.remove('hidden');
+        const dir = dominant > 0 ? 1 : -1;
+        presetIndex = (presetIndex + dir + FACES.length) % FACES.length;
+        targetQuat = FACES[presetIndex].targetQuat.slice();
+        presetCooldown = 0.28;
+      }
+
+      window.addEventListener(
+        'wheel',
+        (event) => {
+          if (!demoModalEl.classList.contains('hidden')) return;
+          event.preventDefault();
+          const { dx, dy } = normalizeWheelDelta(event);
+
+          if (mode === 'continuous') {
+            applyContinuousRotation(dx, dy);
+          } else {
+            triggerPresetStep(dx, dy);
+          }
+        },
+        { passive: false }
+      );
+
+      stageEl.addEventListener('pointerdown', (event) => {
+        isDragging = true;
+        isSlerpingToTarget = false;
+        lastPointerX = event.clientX;
+        lastPointerY = event.clientY;
+        stageEl.classList.add('is-dragging');
+        stageEl.setPointerCapture(event.pointerId);
+      });
+
+      stageEl.addEventListener('pointermove', (event) => {
+        if (!isDragging) return;
+        const dx = event.clientX - lastPointerX;
+        const dy = event.clientY - lastPointerY;
+        lastPointerX = event.clientX;
+        lastPointerY = event.clientY;
+
+        if (mode === 'continuous') {
+          applyContinuousRotation(-dx * 1.35, -dy * 1.35);
+        } else {
+          triggerPresetStep(-dx, -dy);
+        }
+      });
+
+      function stopDrag(event) {
+        if (!isDragging) return;
+        isDragging = false;
+        stageEl.classList.remove('is-dragging');
+        if (stageEl.hasPointerCapture(event.pointerId)) {
+          stageEl.releasePointerCapture(event.pointerId);
+        }
+      }
+
+      stageEl.addEventListener('pointerup', stopDrag);
+      stageEl.addEventListener('pointercancel', stopDrag);
+
+      window.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          if (!infoDrawerBackdropEl.classList.contains('hidden')) {
+            closeDrawer();
+            return;
+          }
+          if (!demoModalEl.classList.contains('hidden')) {
+            closeModal();
+            return;
+          }
+        }
+        if (event.key === 'r' || event.key === 'R') {
+          resetOrientation();
+          return;
+        }
+        if (event.key === 'm' || event.key === 'M') {
+          setMode(mode === 'continuous' ? 'preset' : 'continuous');
+          return;
+        }
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+          event.preventDefault();
+          keysHeld.add(event.key);
+          if (mode === 'preset') {
+            if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+              triggerPresetStep(0, 30);
+            } else {
+              triggerPresetStep(0, -30);
+            }
+          }
+        }
+      });
+
+      window.addEventListener('keyup', (event) => {
+        keysHeld.delete(event.key);
+      });
+
+      let lastTime = performance.now();
+
+      function frame(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+
+        if (presetCooldown > 0) {
+          presetCooldown = Math.max(0, presetCooldown - dt);
+        }
+
+        if (mode === 'continuous') {
+          const keyAccel = 6.5 * sensitivity;
+          if (keysHeld.has('ArrowUp')) {
+            isSlerpingToTarget = false;
+            hasInteracted = true;
+            btnResetAngle.classList.remove('hidden');
+            velX -= keyAccel * dt;
+          }
+          if (keysHeld.has('ArrowDown')) {
+            isSlerpingToTarget = false;
+            hasInteracted = true;
+            btnResetAngle.classList.remove('hidden');
+            velX += keyAccel * dt;
+          }
+          if (keysHeld.has('ArrowLeft')) {
+            isSlerpingToTarget = false;
+            hasInteracted = true;
+            btnResetAngle.classList.remove('hidden');
+            velY += keyAccel * dt;
+          }
+          if (keysHeld.has('ArrowRight')) {
+            isSlerpingToTarget = false;
+            hasInteracted = true;
+            btnResetAngle.classList.remove('hidden');
+            velY -= keyAccel * dt;
+          }
+
+          if (isSlerpingToTarget) {
+            currentQuat = quatSlerp(currentQuat, targetQuat, 1 - Math.exp(-9 * dt));
+            const dot = Math.abs(
+              currentQuat[0] * targetQuat[0] +
+                currentQuat[1] * targetQuat[1] +
+                currentQuat[2] * targetQuat[2] +
+                currentQuat[3] * targetQuat[3]
+            );
+            if (dot > 0.99995) {
+              currentQuat = targetQuat.slice();
+              isSlerpingToTarget = false;
+            }
+          } else {
+            const speed = Math.hypot(velX, velY);
+            if (speed > 1e-4) {
+              const stepAngle = speed * dt;
+              const qStep = quatFromAxisAngle(velX, velY, 0, stepAngle);
+              currentQuat = quatNormalize(quatMultiply(qStep, currentQuat));
+
+              const damping = Math.exp(-8.5 * dt);
+              velX *= damping;
+              velY *= damping;
+            } else {
+              velX = 0;
+              velY = 0;
+            }
+          }
+        } else {
+          currentQuat = quatSlerp(currentQuat, targetQuat, 1 - Math.exp(-10 * dt));
+        }
+
+        cubeEl.style.transform = quatToMatrix3d(currentQuat);
+
+        const faceWeights = faceNodes.map(({ face, shadeEl }) => {
+          const n = rotateVecByQuat(face.normal, currentQuat);
+          const lightDot = n[0] * lightDir[0] + n[1] * lightDir[1] + n[2] * lightDir[2];
+          const shadeOpacity = Math.max(0.02, Math.min(0.42, 0.22 - lightDot * 0.2));
+          if (shadeEl) shadeEl.style.setProperty('--shade-opacity', shadeOpacity.toFixed(3));
+          return { face, z: n[2] };
+        });
+
+        const visibleSorted = faceWeights
+          .filter((item) => item.z > 0.04)
+          .sort((a, b) => b.z - a.z);
+
+        const dominant = visibleSorted[0] ? visibleSorted[0].face : FACES[0];
+        const dominantIdx = FACES.indexOf(dominant);
+        activeCategoryFace = dominant;
+
+        if (!hasInteracted) {
+          updateEditorial('intro', INTRO_COPY);
+        } else {
+          updateEditorial(dominant.id, dominant);
+        }
+
+        chapterCards.forEach((card) => {
+          card.classList.toggle('is-active', card.dataset.face === dominant.id);
+        });
+        progressFillEl.style.width = `${(((dominantIdx + 1) / FACES.length) * 100).toFixed(2)}%`;
+
+        requestAnimationFrame(frame);
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

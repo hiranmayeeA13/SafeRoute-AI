@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SiFRA × SafeRoute AI — Intelligent Safety Alerts &amp; Video Analysis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #0e1114;
+      --bg-elevated: #15191e;
+      --bg-surface: #1c2228;
+      --border: rgba(224, 228, 232, 0.1);
+      --border-strong: rgba(224, 228, 232, 0.22);
+      --text: #eceff2;
+      --text-sec: #9ca5b0;
+      --text-muted: #69727d;
+      --green: #7fb593;
+      --amber: #cfa86b;
+      --red: #c97874;
+      --blue: #8ba9f5;
+      --cyan: #96ddeb;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(14, 17, 20, 0.94);
+      border-bottom: 1px solid var(--border);
+      padding: 12px clamp(16px, 3vw, 40px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(207, 168, 107, 0.14);
+      border: 1px solid rgba(207, 168, 107, 0.35);
+      color: var(--amber);
+      font-family: "Space Grotesk", sans-serif;
+      font-weight: 700;
+      font-size: 0.78rem;
+      letter-spacing: 0.06em;
+    }
+
+    .brand-title {
+      font-family: "Space Grotesk", sans-serif;
+      font-weight: 600;
+      font-size: 1rem;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.72rem;
+      color: var(--text-sec);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .status-pill.is-offline .status-dot { background: var(--red); }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-surface);
+      border-color: rgba(224, 228, 232, 0.36);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--green);
+      color: #0e1114;
+      border-color: transparent;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #8ec2a1;
+      border-color: transparent;
+    }
+
+    .btn-danger {
+      border-color: rgba(201, 120, 116, 0.45);
+      color: #e49c98;
+    }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 22px clamp(16px, 3vw, 36px) 54px;
+      display: grid;
+      gap: 20px;
+    }
+
+    .error-banner {
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: rgba(201, 120, 116, 0.12);
+      border: 1px solid rgba(201, 120, 116, 0.4);
+      color: #f0b5b2;
+      font-size: 0.88rem;
+      display: none;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.25fr 0.95fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--amber);
+    }
+
+    h2 {
+      margin: 4px 0 0;
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 1.2rem;
+    }
+
+    .upload-zone {
+      display: block;
+      width: 100%;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 14px;
+      padding: 18px;
+      text-align: center;
+      background: var(--bg);
+      cursor: pointer;
+      margin-bottom: 14px;
+    }
+
+    .upload-zone.is-dragover {
+      border-color: var(--green);
+      background: rgba(127, 181, 147, 0.06);
+    }
+
+    .controls-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.78rem;
+      color: var(--text-sec);
+    }
+
+    .field input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.82rem;
+    }
+
+    .progress-wrap {
+      margin-top: 12px;
+      display: none;
+    }
+
+    .progress-bar {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      transition: width 0.25s ease;
+    }
+
+    .progress-text {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.74rem;
+      color: var(--text-sec);
+    }
+
+    .video-stage {
+      position: relative;
+      width: 100%;
+      background: #06080a;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      aspect-ratio: 16 / 9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .video-stage video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .video-stage canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .video-stage:fullscreen,
+    .video-stage:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      max-width: none;
+      border-radius: 0;
+      border: none;
+      background: #000;
+    }
+
+    .video-stage:fullscreen video,
+    .video-stage:-webkit-full-screen video,
+    .video-stage:fullscreen canvas,
+    .video-stage:-webkit-full-screen canvas {
+      width: 100%;
+      height: 100%;
+    }
+
+    .video-placeholder {
+      color: var(--text-muted);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.82rem;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .kpi-label {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.66rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .kpi-val {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 1.65rem;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    .formula-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.74rem;
+      color: var(--text-sec);
+      line-height: 1.5;
+    }
+
+    .list-stack {
+      display: grid;
+      gap: 10px;
+      max-height: 460px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .alert-cat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .alert-cat-square {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 150px;
+      max-height: 260px;
+    }
+
+    .alert-cat-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .alert-cat-title {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .alert-cat-body {
+      display: grid;
+      gap: 8px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .suggestions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .suggestion-card {
+      background: rgba(127, 181, 147, 0.06);
+      border: 1px solid rgba(127, 181, 147, 0.25);
+      border-left: 4px solid var(--green);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .suggestion-card.prio-Critical {
+      background: rgba(201, 120, 116, 0.08);
+      border-color: rgba(201, 120, 116, 0.3);
+      border-left-color: var(--red);
+    }
+
+    .suggestion-card.prio-High {
+      background: rgba(217, 140, 95, 0.08);
+      border-color: rgba(217, 140, 95, 0.3);
+      border-left-color: #d98c5f;
+    }
+
+    .alert-item, .incident-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--amber);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .alert-item.sev-Critical { border-left-color: var(--red); }
+    .alert-item.sev-High { border-left-color: #d98c5f; }
+    .alert-item.sev-Medium { border-left-color: var(--amber); }
+    .alert-item.sev-Low { border-left-color: var(--green); }
+
+    .item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.68rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+    }
+
+    .intervention-box {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(127, 181, 147, 0.08);
+      border: 1px solid rgba(127, 181, 147, 0.24);
+      font-size: 0.82rem;
+      color: #cce5d5;
+    }
+
+    .evidence-thumb {
+      width: 100%;
+      max-width: 240px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    th {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .disclaimer {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    @media (max-width: 960px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .controls-row { grid-template-columns: 1fr; }
+      .alert-cat-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">SiFRA</span>
+      <span class="brand-title">SafeRoute AI — Intelligent Safety Alerts &amp; Corrective Interventions</span>
+    </div>
+    <div class="top-actions">
+      <span class="status-pill" id="backend-status-pill">
+        <span class="status-dot"></span>
+        <span id="backend-status-text">Checking backend...</span>
+      </span>
+      <a href="/" class="btn" id="back-to-cube-btn">← Back to SiFRA 3D Cube</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="error-banner" id="error-banner"></div>
+
+    <!-- Plain-language 3-step guide so anyone can analyze footage -->
+    <section class="card" style="padding: 14px 18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div>
+          <div class="eyebrow">HOW TO ANALYZE A VIDEO IN 3 STEPS</div>
+          <div style="font-size:0.9rem; color:var(--text-sec); margin-top:4px;">
+            <strong style="color:var(--text);">1.</strong> Upload any road video (or click <em>Load Sample Traffic MP4</em>) &nbsp;→&nbsp;
+            <strong style="color:var(--text);">2.</strong> Click <em>Start AI Analysis</em> &nbsp;→&nbsp;
+            <strong style="color:var(--text);">3.</strong> Review alerts, safety score, and incident reports below.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Top Row: Video Upload + Synchronized Detection Player -->
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="eyebrow">01 // TRAFFIC CAMERA VIDEO &amp; AI PIPELINE</div>
+            <h2>Upload Footage &amp; Run Computer Vision Analysis</h2>
+          </div>
+          <button type="button" class="btn" id="btn-load-benchmark">Load Sample Traffic MP4</button>
+        </div>
+
+        <label class="upload-zone" id="upload-zone" for="video-file-input">
+          <input type="file" id="video-file-input" accept=".mp4,.avi,.mov,.mkv,.webm,.m4v,video/*" hidden />
+          <div style="font-weight: 600; margin-bottom: 4px;">Drop traffic camera video here or click to browse</div>
+          <div style="font-size: 0.8rem; color: var(--text-sec);">Supported: MP4, AVI, MOV, MKV, WebM (max 250 MB)</div>
+          <div id="upload-filename" style="margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; color: var(--amber);"></div>
+        </label>
+
+        <div class="controls-row">
+          <label class="field">
+            <span>Speed Limit Reference (km/h)</span>
+            <input type="number" id="input-speed-limit" value="65" min="20" max="160" />
+          </label>
+          <label class="field">
+            <span>Alert Sensitivity (0.4 = relaxed, 2.0 = strict)</span>
+            <input type="number" id="input-sensitivity" value="1.0" min="0.4" max="2.0" step="0.1" />
+          </label>
+          <label class="field">
+            <span>Frames to Scan</span>
+            <input type="number" id="input-max-frames" value="160" min="30" max="1200" step="20" />
+          </label>
+        </div>
+
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+          <button type="button" class="btn btn-primary" id="btn-start-analysis" disabled>Start AI Analysis</button>
+          <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--text-sec);">
+            <input type="checkbox" id="toggle-overlays" checked />
+            Show AI Detection Overlays
+          </label>
+          <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--text-sec);">
+            <input type="checkbox" id="toggle-auto-cleanup" />
+            Auto-delete previous video &amp; frame snapshots
+          </label>
+          <button type="button" class="btn" id="btn-clear-storage">Clear Previous Files</button>
+          <a class="btn hidden" id="btn-download-annotated" style="display: none;" download>Download Annotated MP4</a>
+        </div>
+        <div id="storage-status-text" style="margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--text-muted);"></div>
+
+        <div class="progress-wrap" id="progress-wrap">
+          <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+          <div class="progress-text" id="progress-text">Queued...</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="eyebrow">02 // LIVE DETECTION OVERLAY PLAYER</div>
+            <h2>Preview &amp; Tracked Trajectory Inspection</h2>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span class="pill" id="detector-pill">Model: Pending</span>
+            <button type="button" class="btn" id="btn-fullscreen-video" style="padding:4px 10px; font-size:0.74rem;">Fullscreen</button>
+          </div>
+        </div>
+
+        <div class="video-stage" id="video-stage">
+          <div class="video-placeholder" id="video-placeholder">
+            Upload a traffic camera video (or load the sample MP4) to preview footage and inspect AI detection overlays.
+          </div>
+          <video id="preview-video" controls controlsList="nofullscreen" playsinline style="display: none;"></video>
+          <canvas id="overlay-canvas"></canvas>
+        </div>
+        <div style="margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--text-muted);" id="speed-note">
+          Speeds shown on tracks are uncalibrated relative pixel-displacement proxies unless camera homography is calibrated.
+        </div>
+      </div>
+    </section>
+
+    <!-- Safety Score & Situation Summary -->
+    <section class="card" id="summary-section">
+      <div class="card-header">
+        <div>
+          <div class="eyebrow">03 // SAFETY SCORING &amp; GROUNDED SITUATION SUMMARY</div>
+          <h2>Overall Safety Assessment</h2>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn" id="btn-dl-json" disabled>Download JSON</button>
+          <button type="button" class="btn" id="btn-dl-md" disabled>Download Markdown</button>
+          <button type="button" class="btn" id="btn-dl-csv" disabled>Download CSV</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-label">Safety Score</div>
+          <div class="kpi-val" id="kpi-score">--/100</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Risk Grade</div>
+          <div class="kpi-val" id="kpi-grade">Pending</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Tracked Road Users</div>
+          <div class="kpi-val" id="kpi-tracks">0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Safety Alerts</div>
+          <div class="kpi-val" id="kpi-alerts">0</div>
+        </div>
+      </div>
+
+      <div class="formula-box" id="situation-summary">
+        Upload and analyze a traffic camera video to generate a detection-grounded safety assessment and score formula breakdown.
+      </div>
+      <div class="formula-box" id="ai-stack-box" style="display: none;"></div>
+      <div class="formula-box" id="score-formula" style="display: none;"></div>
+    </section>
+
+    <!-- Driver Suggestions Space -->
+    <section class="card" id="suggestions-section">
+      <div class="card-header">
+        <div>
+          <div class="eyebrow">04 // DRIVER SUGGESTIONS &amp; RECOMMENDED ACTIONS</div>
+          <h2>What the System Advises the Driver to Do</h2>
+        </div>
+        <span class="pill" id="suggestions-count-pill">Awaiting analysis</span>
+      </div>
+      <div class="suggestions-grid" id="driver-suggestions-list">
+        <div style="color: var(--text-muted); font-size: 0.85rem;">Run AI analysis on a dashcam video to receive prioritized, actionable driving recommendations.</div>
+      </div>
+    </section>
+
+    <!-- Categorized Alerts Squares + Violation Reporting -->
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="eyebrow">05 // CATEGORIZED SAFETY ALERTS</div>
+            <h2>Safety Alerts by Category</h2>
+          </div>
+          <span class="pill" id="alerts-count-pill">0 alerts</span>
+        </div>
+        <div class="alert-cat-grid" id="alerts-list">
+          <div class="alert-cat-square">
+            <div class="alert-cat-head"><span class="alert-cat-title">Collision &amp; Proximity</span><span class="pill">0</span></div>
+            <div class="alert-cat-body"><div style="color: var(--text-muted); font-size: 0.8rem;">No alerts yet.</div></div>
+          </div>
+          <div class="alert-cat-square">
+            <div class="alert-cat-head"><span class="alert-cat-title">Braking &amp; Speeding</span><span class="pill">0</span></div>
+            <div class="alert-cat-body"><div style="color: var(--text-muted); font-size: 0.8rem;">No alerts yet.</div></div>
+          </div>
+          <div class="alert-cat-square">
+            <div class="alert-cat-head"><span class="alert-cat-title">Lane &amp; Trajectory</span><span class="pill">0</span></div>
+            <div class="alert-cat-body"><div style="color: var(--text-muted); font-size: 0.8rem;">No alerts yet.</div></div>
+          </div>
+          <div class="alert-cat-square">
+            <div class="alert-cat-head"><span class="alert-cat-title">Road Hazards</span><span class="pill">0</span></div>
+            <div class="alert-cat-body"><div style="color: var(--text-muted); font-size: 0.8rem;">No alerts yet.</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="eyebrow">06 // POSSIBLE COLLISIONS &amp; CRITICAL EVENTS</div>
+            <h2>Where Possible Collisions &amp; Hazards Occurred</h2>
+          </div>
+          <span class="pill" id="incidents-count-pill">0 events</span>
+        </div>
+        <div class="list-stack" id="incidents-list">
+          <div style="color: var(--text-muted); font-size: 0.85rem;">No possible collisions or critical events detected yet.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const API_BASE = window.location.protocol === 'file:' ? 'http://127.0.0.1:8000' : '';
+
+      const statusPill = document.getElementById('backend-status-pill');
+      const statusText = document.getElementById('backend-status-text');
+      const errorBanner = document.getElementById('error-banner');
+      const uploadZone = document.getElementById('upload-zone');
+      const fileInput = document.getElementById('video-file-input');
+      const uploadFilename = document.getElementById('upload-filename');
+      const btnLoadBenchmark = document.getElementById('btn-load-benchmark');
+      const btnStartAnalysis = document.getElementById('btn-start-analysis');
+      const btnDownloadAnnotated = document.getElementById('btn-download-annotated');
+      const progressWrap = document.getElementById('progress-wrap');
+      const progressFill = document.getElementById('progress-fill');
+      const progressText = document.getElementById('progress-text');
+
+      const videoStage = document.getElementById('video-stage');
+      const previewVideo = document.getElementById('preview-video');
+      const btnFullscreenVideo = document.getElementById('btn-fullscreen-video');
+      const videoPlaceholder = document.getElementById('video-placeholder');
+      const overlayCanvas = document.getElementById('overlay-canvas');
+      const toggleOverlays = document.getElementById('toggle-overlays');
+      const toggleAutoCleanup = document.getElementById('toggle-auto-cleanup');
+      const btnClearStorage = document.getElementById('btn-clear-storage');
+      const storageStatusText = document.getElementById('storage-status-text');
+      const detectorPill = document.getElementById('detector-pill');
+
+      const kpiScore = document.getElementById('kpi-score');
+      const kpiGrade = document.getElementById('kpi-grade');
+      const kpiTracks = document.getElementById('kpi-tracks');
+      const kpiAlerts = document.getElementById('kpi-alerts');
+      const situationSummary = document.getElementById('situation-summary');
+      const aiStackBox = document.getElementById('ai-stack-box');
+      const scoreFormula = document.getElementById('score-formula');
+
+      const alertsList = document.getElementById('alerts-list');
+      const alertsCountPill = document.getElementById('alerts-count-pill');
+      const driverSuggestionsList = document.getElementById('driver-suggestions-list');
+      const suggestionsCountPill = document.getElementById('suggestions-count-pill');
+      const incidentsList = document.getElementById('incidents-list');
+      const incidentsCountPill = document.getElementById('incidents-count-pill');
+
+      const btnDlJson = document.getElementById('btn-dl-json');
+      const btnDlMd = document.getElementById('btn-dl-md');
+      const btnDlCsv = document.getElementById('btn-dl-csv');
+
+      let currentSessionId = null;
+      let frameOverlays = [];
+      let pollTimer = null;
+
+      function showError(msg) {
+        errorBanner.textContent = msg;
+        errorBanner.style.display = 'block';
+      }
+
+      function clearError() {
+        errorBanner.style.display = 'none';
+      }
+
+      async function apiFetch(path, options = {}) {
+        const resp = await fetch(`${API_BASE}${path}`, options);
+        if (!resp.ok) {
+          let detail = `HTTP ${resp.status}`;
+          try {
+            const errJson = await resp.json();
+            detail = errJson.detail || detail;
+          } catch {}
+          throw new Error(detail);
+        }
+        return resp.json();
+      }
+
+      async function checkHealth() {
+        try {
+          const data = await apiFetch('/api/health');
+          statusPill.classList.remove('is-offline');
+          statusText.textContent = data.yolo_dnn_ready || data.yolo_pt_ready ? 'Backend Online · YOLO Ready' : 'Backend Online · OpenCV Mode';
+        } catch (err) {
+          statusPill.classList.add('is-offline');
+          statusText.textContent = 'Backend Disconnected';
+          showError(`Cannot reach SafeRoute AI backend (${err.message}). Start the FastAPI server using run_backend.py.`);
+        }
+      }
+
+      // --- Video Upload ---
+      async function uploadSelectedFile(file) {
+        if (!file) return;
+        clearError();
+        uploadFilename.textContent = `Uploading ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)...`;
+        btnStartAnalysis.disabled = true;
+
+        const form = new FormData();
+        form.append('file', file);
+        form.append('speed_limit_kmh', document.getElementById('input-speed-limit').value || '65');
+
+        try {
+          const data = await apiFetch('/api/videos/upload', { method: 'POST', body: form });
+          onSessionLoaded(data.session);
+          uploadFilename.textContent = `Ready: ${data.session.filename} (${data.session.fps} FPS, ${data.session.duration_sec}s)`;
+        } catch (err) {
+          uploadFilename.textContent = '';
+          showError(`Upload failed: ${err.message}`);
+        }
+      }
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) uploadSelectedFile(e.target.files[0]);
+      });
+
+      uploadZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadZone.classList.add('is-dragover');
+      });
+      uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('is-dragover'));
+      uploadZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove('is-dragover');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) uploadSelectedFile(e.dataTransfer.files[0]);
+      });
+
+      btnLoadBenchmark.addEventListener('click', async () => {
+        clearError();
+        btnLoadBenchmark.disabled = true;
+        try {
+          const data = await apiFetch('/api/samples/load-benchmark', { method: 'POST' });
+          onSessionLoaded(data.session);
+          uploadFilename.textContent = `Ready: ${data.session.filename} (${data.session.fps} FPS, ${data.session.duration_sec}s)`;
+        } catch (err) {
+          showError(`Failed to load benchmark clip: ${err.message}`);
+        } finally {
+          btnLoadBenchmark.disabled = false;
+        }
+      });
+
+      function onSessionLoaded(session) {
+        currentSessionId = session.session_id;
+        frameOverlays = [];
+        clearCanvas();
+        previewVideo.src = `${API_BASE}${session.original_video_url}`;
+        previewVideo.style.display = 'block';
+        videoPlaceholder.style.display = 'none';
+        btnStartAnalysis.disabled = false;
+        btnDownloadAnnotated.style.display = 'none';
+      }
+
+      // --- Async AI Analysis ---
+      btnStartAnalysis.addEventListener('click', async () => {
+        if (!currentSessionId) return;
+        clearError();
+        btnStartAnalysis.disabled = true;
+        progressWrap.style.display = 'block';
+        progressFill.style.width = '3%';
+        progressText.textContent = 'Starting AI analysis...';
+
+        try {
+          await apiFetch(`/api/videos/${currentSessionId}/analyze`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              speed_limit_kmh: parseFloat(document.getElementById('input-speed-limit').value) || 65,
+              sensitivity: parseFloat(document.getElementById('input-sensitivity').value) || 1.0,
+              max_frames: parseInt(document.getElementById('input-max-frames').value, 10) || 280,
+              auto_cleanup_previous: !!toggleAutoCleanup.checked,
+            }),
+          });
+          pollProgress(currentSessionId);
+        } catch (err) {
+          btnStartAnalysis.disabled = false;
+          showError(`Could not start analysis: ${err.message}`);
+        }
+      });
+
+      function pollProgress(sessionId) {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(async () => {
+          try {
+            const p = await apiFetch(`/api/sessions/${sessionId}/progress`);
+            progressFill.style.width = `${Math.max(4, p.progress || 0)}%`;
+            progressText.textContent = `${p.progress.toFixed(0)}% — ${p.current_stage}`;
+            if (p.detector_model) detectorPill.textContent = `Model: ${p.detector_model}`;
+
+            if (p.status === 'completed') {
+              clearInterval(pollTimer);
+              pollTimer = null;
+              btnStartAnalysis.disabled = false;
+              await loadSessionResults(sessionId);
+            } else if (p.status === 'failed') {
+              clearInterval(pollTimer);
+              pollTimer = null;
+              btnStartAnalysis.disabled = false;
+              showError(`AI analysis failed: ${p.error_message || 'Unknown error'}`);
+            }
+          } catch (err) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            btnStartAnalysis.disabled = false;
+            showError(`Progress polling error: ${err.message}`);
+          }
+        }, 500);
+      }
+
+      async function loadSessionResults(sessionId) {
+        const data = await apiFetch(`/api/sessions/${sessionId}/results`);
+        const s = data.session;
+        currentSessionId = s.session_id;
+
+        if (s.original_video_url && !previewVideo.src.endsWith(s.original_video_url)) {
+          previewVideo.src = `${API_BASE}${s.original_video_url}`;
+          previewVideo.style.display = 'block';
+          videoPlaceholder.style.display = 'none';
+        }
+        if (s.annotated_video_url) {
+          btnDownloadAnnotated.href = `${API_BASE}${s.annotated_video_url}`;
+          btnDownloadAnnotated.style.display = 'inline-flex';
+        }
+
+        detectorPill.textContent = `Model: ${s.detector_model || 'OpenCV'}`;
+        frameOverlays = (s.detections && s.detections.frame_overlays) || [];
+
+        const score = s.score_breakdown || {};
+        const summary = s.summary || {};
+        kpiScore.textContent = s.safety_score != null ? `${s.safety_score}/100` : '--/100';
+        kpiGrade.textContent = score.grade || 'Completed';
+        kpiTracks.textContent = String(summary.unique_tracked_objects ?? 0);
+        kpiAlerts.textContent = String(data.alerts.length);
+        situationSummary.textContent = summary.situation_summary || 'Analysis complete.';
+        if (summary.ai_stack && summary.ai_stack.length) {
+          aiStackBox.style.display = 'block';
+          const wx = summary.windshield_condition ? `  |  Windshield: ${summary.windshield_condition}` : '';
+          aiStackBox.textContent = `AI Models Used: ${summary.ai_stack.join('  |  ')}${wx}`;
+        }
+        if (score.formula_explanation) {
+          scoreFormula.style.display = 'block';
+          scoreFormula.textContent = score.formula_explanation;
+        }
+
+        btnDlJson.disabled = false;
+        btnDlMd.disabled = false;
+        btnDlCsv.disabled = false;
+
+        renderAlerts(data.alerts);
+        renderDriverSuggestions(data.alerts, score);
+        renderCollisionTimeline(data.alerts);
+        drawSyncedOverlays();
+        refreshStorageStats();
+      }
+
+      // --- Real-Time Canvas Detection Overlays Synced to Video ---
+      function clearCanvas() {
+        const ctx = overlayCanvas.getContext('2d');
+        ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+      }
+
+      function getInterpolatedFrame(t) {
+        if (!frameOverlays.length) return null;
+        if (t <= frameOverlays[0].timestamp_sec) return frameOverlays[0];
+        const last = frameOverlays[frameOverlays.length - 1];
+        if (t >= last.timestamp_sec) return last;
+
+        let lo = 0;
+        let hi = frameOverlays.length - 1;
+        while (lo + 1 < hi) {
+          const mid = (lo + hi) >> 1;
+          if (frameOverlays[mid].timestamp_sec <= t) lo = mid;
+          else hi = mid;
+        }
+        const f0 = frameOverlays[lo];
+        const f1 = frameOverlays[hi];
+        const dt = f1.timestamp_sec - f0.timestamp_sec;
+        if (dt <= 0.001 || dt > 0.6) {
+          return Math.abs(t - f0.timestamp_sec) <= Math.abs(f1.timestamp_sec - t) ? f0 : f1;
+        }
+
+        const alpha = Math.max(0, Math.min(1, (t - f0.timestamp_sec) / dt));
+        const nextById = new Map((f1.tracks || []).map((tr) => [tr.track_id, tr]));
+        const interpTracks = (f0.tracks || []).map((tr0) => {
+          const tr1 = nextById.get(tr0.track_id);
+          if (!tr1) return tr0;
+          const b0 = tr0.bbox_norm;
+          const b1 = tr1.bbox_norm;
+          return {
+            ...tr0,
+            bbox_norm: [
+              b0[0] + (b1[0] - b0[0]) * alpha,
+              b0[1] + (b1[1] - b0[1]) * alpha,
+              b0[2] + (b1[2] - b0[2]) * alpha,
+              b0[3] + (b1[3] - b0[3]) * alpha,
+            ],
+            speed_rel_proxy_kmh: tr0.speed_rel_proxy_kmh + (tr1.speed_rel_proxy_kmh - tr0.speed_rel_proxy_kmh) * alpha,
+            is_stationary: alpha < 0.5 ? tr0.is_stationary : tr1.is_stationary,
+            flags: tr1.flags && tr1.flags.length ? tr1.flags : tr0.flags,
+          };
+        });
+        return {
+          timestamp_sec: t,
+          tracks: interpTracks,
+          road_hazards: alpha < 0.5 ? f0.road_hazards : f1.road_hazards,
+        };
+      }
+
+      function drawSyncedOverlays() {
+        const rect = previewVideo.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          overlayCanvas.width = rect.width;
+          overlayCanvas.height = rect.height;
+        }
+        const ctx = overlayCanvas.getContext('2d');
+        ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+        if (!toggleOverlays.checked || !frameOverlays.length) return;
+
+        const t = previewVideo.currentTime || 0;
+        const nearest = getInterpolatedFrame(t);
+        if (!nearest) return;
+
+        // Compute letterboxed video render area inside object-fit: contain
+        const vw = previewVideo.videoWidth || 720;
+        const vh = previewVideo.videoHeight || 480;
+        const cw = overlayCanvas.width;
+        const ch = overlayCanvas.height;
+        const scale = Math.min(cw / vw, ch / vh);
+        const rw = vw * scale;
+        const rh = vh * scale;
+        const ox = (cw - rw) * 0.5;
+        const oy = (ch - rh) * 0.5;
+
+        for (const h of nearest.road_hazards || []) {
+          if (h.confidence < 0.65) continue;
+          const [x1, y1, x2, y2] = h.bbox_norm;
+          ctx.strokeStyle = '#cfa86b';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(ox + x1 * rw, oy + y1 * rh, (x2 - x1) * rw, (y2 - y1) * rh);
+          ctx.fillStyle = '#cfa86b';
+          ctx.font = '10px JetBrains Mono, monospace';
+          ctx.fillText(`HAZARD ${(h.confidence * 100).toFixed(0)}%`, ox + x1 * rw, Math.max(12, oy + y1 * rh - 4));
+        }
+
+        for (const tr of nearest.tracks || []) {
+          const [x1, y1, x2, y2] = tr.bbox_norm;
+          const flagged = tr.flags && tr.flags.length > 0;
+          const col = flagged ? '#e06c68' : (tr.category === 'vru' ? '#cfa86b' : '#7fb593');
+
+          if ((flagged || (!tr.is_stationary && tr.speed_rel_proxy_kmh > 12)) && tr.trail_norm && tr.trail_norm.length > 2) {
+            ctx.save();
+            ctx.globalAlpha = 0.65;
+            ctx.beginPath();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 1.5;
+            tr.trail_norm.slice(-8).forEach(([px, py], idx) => {
+              const sx = ox + px * rw;
+              const sy = oy + py * rh;
+              if (idx === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            });
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          const bx = ox + x1 * rw;
+          const by = oy + y1 * rh;
+          const bw = (x2 - x1) * rw;
+          const bh = (y2 - y1) * rh;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = flagged ? 2.5 : 1.5;
+          ctx.strokeRect(bx, by, bw, bh);
+
+          const estKmh = Math.round(tr.speed_rel_proxy_kmh / 5) * 5;
+          const stateLbl = tr.is_stationary ? 'Parked' : `Est. ~${estKmh} km/h`;
+          const label = `#${tr.track_id} ${tr.class_name} · ${stateLbl}`;
+          ctx.font = '10px JetBrains Mono, monospace';
+          const tw = ctx.measureText(label).width + 8;
+          ctx.fillStyle = col;
+          ctx.fillRect(bx, Math.max(0, by - 15), tw, 15);
+          ctx.fillStyle = '#0e1114';
+          ctx.fillText(label, bx + 4, Math.max(11, by - 4));
+
+          if (flagged) {
+            ctx.fillStyle = '#f08a86';
+            ctx.fillText(tr.flags.join(' | '), bx, Math.min(ch - 6, by + bh + 12));
+          }
+        }
+      }
+
+      let overlayRafId = null;
+      function startOverlayLoop() {
+        if (overlayRafId !== null) return;
+        const tick = () => {
+          drawSyncedOverlays();
+          if (!previewVideo.paused && !previewVideo.ended) {
+            overlayRafId = requestAnimationFrame(tick);
+          } else {
+            overlayRafId = null;
+          }
+        };
+        overlayRafId = requestAnimationFrame(tick);
+      }
+
+      previewVideo.addEventListener('play', startOverlayLoop);
+      previewVideo.addEventListener('playing', startOverlayLoop);
+      previewVideo.addEventListener('pause', () => {
+        if (overlayRafId !== null) {
+          cancelAnimationFrame(overlayRafId);
+          overlayRafId = null;
+        }
+        drawSyncedOverlays();
+      });
+      previewVideo.addEventListener('ended', () => {
+        if (overlayRafId !== null) {
+          cancelAnimationFrame(overlayRafId);
+          overlayRafId = null;
+        }
+        drawSyncedOverlays();
+      });
+      previewVideo.addEventListener('timeupdate', drawSyncedOverlays);
+      previewVideo.addEventListener('seeked', drawSyncedOverlays);
+      previewVideo.addEventListener('loadeddata', drawSyncedOverlays);
+      previewVideo.addEventListener('loadedmetadata', drawSyncedOverlays);
+      toggleOverlays.addEventListener('change', drawSyncedOverlays);
+      window.addEventListener('resize', drawSyncedOverlays);
+
+      async function toggleStageFullscreen() {
+        try {
+          if (document.fullscreenElement) {
+            await document.exitFullscreen();
+          } else if (videoStage.requestFullscreen) {
+            await videoStage.requestFullscreen();
+          } else if (videoStage.webkitRequestFullscreen) {
+            videoStage.webkitRequestFullscreen();
+          }
+        } catch (err) {
+          showError(`Fullscreen error: ${err.message}`);
+        }
+      }
+
+      btnFullscreenVideo.addEventListener('click', toggleStageFullscreen);
+      previewVideo.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        toggleStageFullscreen();
+      });
+
+      function onFullscreenChange() {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (fsEl === previewVideo && videoStage.requestFullscreen) {
+          videoStage.requestFullscreen().catch(() => {});
+        }
+        btnFullscreenVideo.textContent = fsEl ? 'Exit Fullscreen' : 'Fullscreen';
+        drawSyncedOverlays();
+        requestAnimationFrame(drawSyncedOverlays);
+        setTimeout(drawSyncedOverlays, 80);
+      }
+
+      document.addEventListener('fullscreenchange', onFullscreenChange);
+      document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => drawSyncedOverlays()).observe(previewVideo);
+      }
+
+      // --- Render Categorized Alert Squares ---
+      const ALERT_CATEGORIES = [
+        {
+          id: 'collision',
+          title: 'Collision & Proximity',
+          types: new Set(['Collision Risk', 'Pedestrian Hazard', 'Animal Hazard', 'Tailgating']),
+        },
+        {
+          id: 'braking_speed',
+          title: 'Braking & Speeding',
+          types: new Set(['Sudden Braking', 'Overspeeding', 'Rash Driving']),
+        },
+        {
+          id: 'lane_trajectory',
+          title: 'Lane & Trajectory',
+          types: new Set(['Dangerous Lane Change', 'Erratic Vehicle Movement', 'Dangerous Overtaking', 'Wrong-Way Driving']),
+        },
+        {
+          id: 'road_hazards',
+          title: 'Road Hazards',
+          types: new Set(['Road Obstruction', 'Road Obstruction / Surface Hazard', 'Windshield Rain / Reduced Visibility']),
+        },
+      ];
+
+      function renderAlerts(alerts) {
+        alertsCountPill.textContent = `${alerts.length} alerts`;
+        alertsList.innerHTML = '';
+
+        const buckets = new Map(ALERT_CATEGORIES.map((c) => [c.id, []]));
+        for (const a of alerts) {
+          const cat = ALERT_CATEGORIES.find((c) => c.types.has(a.event_type)) || ALERT_CATEGORIES[3];
+          buckets.get(cat.id).push(a);
+        }
+
+        for (const cat of ALERT_CATEGORIES) {
+          const items = buckets.get(cat.id) || [];
+          const square = document.createElement('div');
+          square.className = 'alert-cat-square';
+          square.innerHTML = `
+            <div class="alert-cat-head">
+              <span class="alert-cat-title">${cat.title}</span>
+              <span class="pill">${items.length}</span>
+            </div>
+            <div class="alert-cat-body"></div>
+          `;
+          const body = square.querySelector('.alert-cat-body');
+          if (!items.length) {
+            body.innerHTML = '<div style="color: var(--green); font-size: 0.78rem;">Clear — no events in this category.</div>';
+          } else {
+            for (const a of items) {
+              const el = document.createElement('div');
+              el.className = `alert-item sev-${a.severity}`;
+              el.innerHTML = `
+                <div class="item-top">
+                  <strong style="font-size:0.82rem;">${a.event_type}</strong>
+                  <div style="display:flex; gap:5px; align-items:center;">
+                    <span class="pill">${a.severity}</span>
+                    <button type="button" class="btn" style="padding:2px 8px; font-size:0.7rem;" data-jump="${a.timestamp_sec}">
+                      @ ${a.timestamp_sec.toFixed(2)}s
+                    </button>
+                  </div>
+                </div>
+                <div style="font-size:0.74rem; color:var(--text-sec);">
+                  Track: ${a.track_id ? '#' + a.track_id : 'Road ROI'} (${a.object_class || 'N/A'}) · ${(a.confidence * 100).toFixed(0)}%
+                </div>
+                <div style="font-size:0.78rem; color:var(--text);">${a.evidence}</div>
+              `;
+              el.querySelector('[data-jump]').addEventListener('click', () => {
+                previewVideo.currentTime = a.timestamp_sec;
+                previewVideo.pause();
+                drawSyncedOverlays();
+              });
+              body.appendChild(el);
+            }
+          }
+          alertsList.appendChild(square);
+        }
+      }
+
+      // --- Render Driver Suggestions Space ---
+      function renderDriverSuggestions(alerts, scoreBreakdown) {
+        driverSuggestionsList.innerHTML = '';
+        if (!alerts.length) {
+          suggestionsCountPill.textContent = '1 recommendation';
+          const card = document.createElement('div');
+          card.className = 'suggestion-card';
+          card.innerHTML = `
+            <div class="item-top">
+              <strong>Maintain Current Safe Driving</strong>
+              <span class="pill">Safe</span>
+            </div>
+            <div style="font-size:0.82rem; color:var(--text-sec);">
+              No collision risks, sudden braking, or pedestrian hazards were detected. Continue maintaining a 3-second following buffer and scanning ahead.
+            </div>
+          `;
+          driverSuggestionsList.appendChild(card);
+          return;
+        }
+
+        const sevOrder = { Critical: 0, High: 1, Medium: 2, Low: 3 };
+        const grouped = new Map();
+        for (const a of alerts) {
+          const key = a.corrective_action || a.event_type;
+          const prev = grouped.get(key);
+          if (!prev) {
+            grouped.set(key, {
+              eventType: a.event_type,
+              action: a.corrective_action,
+              severity: a.severity,
+              count: 1,
+              firstTs: a.timestamp_sec,
+            });
+          } else {
+            prev.count += 1;
+            if ((sevOrder[a.severity] ?? 9) < (sevOrder[prev.severity] ?? 9)) {
+              prev.severity = a.severity;
+            }
+          }
+        }
+
+        const items = Array.from(grouped.values()).sort(
+          (a, b) => (sevOrder[a.severity] ?? 9) - (sevOrder[b.severity] ?? 9)
+        );
+        suggestionsCountPill.textContent = `${items.length} action(s) advised`;
+
+        for (const item of items) {
+          const card = document.createElement('div');
+          card.className = `suggestion-card prio-${item.severity}`;
+          card.innerHTML = `
+            <div class="item-top">
+              <strong>${item.eventType}</strong>
+              <span class="pill">${item.severity} · ${item.count}x</span>
+            </div>
+            <div style="font-size:0.84rem; color:var(--text);">${item.action}</div>
+            <div style="font-size:0.74rem; color:var(--text-muted);">First observed at ${item.firstTs.toFixed(2)}s</div>
+          `;
+          driverSuggestionsList.appendChild(card);
+        }
+      }
+
+      // --- Render Possible Collisions & Critical Events Panel ---
+      function renderCollisionTimeline(alerts) {
+        const collisionTypes = new Set([
+          'Collision Risk',
+          'Pedestrian Hazard',
+          'Animal Hazard',
+          'Sudden Braking',
+          'Tailgating',
+          'Road Obstruction',
+          'Road Obstruction / Surface Hazard',
+          'Wrong-Way Driving',
+          'Dangerous Lane Change',
+          'Erratic Vehicle Movement',
+          'Dangerous Overtaking',
+        ]);
+        const events = (alerts || []).filter((a) => collisionTypes.has(a.event_type) || a.severity === 'Critical' || a.severity === 'High');
+        incidentsCountPill.textContent = `${events.length} event${events.length === 1 ? '' : 's'}`;
+        if (!events.length) {
+          incidentsList.innerHTML = '<div style="color: var(--green); font-size: 0.85rem;">No possible collisions or critical events occurred in this footage.</div>';
+          return;
+        }
+        incidentsList.innerHTML = '';
+        for (const ev of events) {
+          const el = document.createElement('div');
+          el.className = `alert-item sev-${ev.severity}`;
+          const thumbHtml = ev.snapshot_url
+            ? `<img class="evidence-thumb" src="${API_BASE}${ev.snapshot_url}" alt="Event frame ${ev.frame_index}" />`
+            : '';
+
+          el.innerHTML = `
+            <div class="item-top">
+              <strong>${ev.event_type}</strong>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <span class="pill">${ev.severity}</span>
+                <button type="button" class="btn" style="padding:3px 9px; font-size:0.72rem;" data-jump="${ev.timestamp_sec}">
+                  @ ${ev.timestamp_sec.toFixed(2)}s
+                </button>
+              </div>
+            </div>
+            <div style="font-size:0.78rem; color:var(--text-sec);">
+              Frame ${ev.frame_index} · Track: ${ev.track_id ? '#' + ev.track_id : 'Road ROI'} (${ev.object_class || 'N/A'}) · Confidence ${(ev.confidence * 100).toFixed(0)}%
+            </div>
+            ${thumbHtml}
+            <div style="font-size:0.82rem; color:var(--text);">${ev.evidence}</div>
+            <div class="intervention-box"><strong>Recommended Action:</strong> ${ev.corrective_action}</div>
+          `;
+          el.querySelector('[data-jump]').addEventListener('click', () => {
+            previewVideo.currentTime = ev.timestamp_sec;
+            previewVideo.pause();
+            drawSyncedOverlays();
+          });
+          incidentsList.appendChild(el);
+        }
+      }
+
+      // --- Reports ---
+      btnDlJson.addEventListener('click', () => currentSessionId && window.open(`${API_BASE}/api/sessions/${currentSessionId}/report?format=json`, '_blank'));
+      btnDlMd.addEventListener('click', () => currentSessionId && window.open(`${API_BASE}/api/sessions/${currentSessionId}/report?format=md`, '_blank'));
+      btnDlCsv.addEventListener('click', () => currentSessionId && window.open(`${API_BASE}/api/sessions/${currentSessionId}/report?format=csv`, '_blank'));
+
+      async function refreshStorageStats() {
+        try {
+          const stats = await apiFetch('/api/storage/stats');
+          storageStatusText.textContent = `Cached media: ${stats.file_count} file(s) (${stats.total_mb} MB)`;
+        } catch {}
+      }
+
+      btnClearStorage.addEventListener('click', async () => {
+        clearError();
+        btnClearStorage.disabled = true;
+        try {
+          const res = await apiFetch('/api/storage/cleanup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ keep_session_id: currentSessionId }),
+          });
+          storageStatusText.textContent = `Deleted ${res.deleted_files} previous file(s) · Freed ${res.freed_mb} MB`;
+        } catch (err) {
+          showError(`Cleanup failed: ${err.message}`);
+        } finally {
+          btnClearStorage.disabled = false;
+        }
+      });
+
+      checkHealth();
+      refreshStorageStats();
+    })();
+  </script>
+</body>
+</html>

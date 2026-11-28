@@ -1,0 +1,11 @@
+venv/
+.venv/
+.env
+.pytest_cache/
+__pycache__/
+*.pyc
+.env.example
+data/uploads/
+data/outputs/
+data/*.db
+streamlit.log

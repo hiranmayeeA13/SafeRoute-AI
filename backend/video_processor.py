@@ -1,0 +1,449 @@
+"""Asynchronous AI video processing pipeline with OpenCV frame extraction and overlays."""
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import cv2
+import numpy as np
+
+from backend.collision_risk import CollisionRiskAnalyzer
+from backend.corrective_interventions import build_session_reasoning_summary
+from backend.object_detection import Detection, RoadObjectDetector
+from backend.object_tracking import MultiObjectTracker, TrackState
+from backend.rash_driving_detection import BehaviorSignal, RashDrivingDetector
+from backend.safety_alerts import SafetyAlertAggregator
+from backend.safety_scoring import compute_safety_score
+
+
+def _draw_annotations(
+    frame: np.ndarray,
+    active_tracks: List[TrackState],
+    road_anomalies: List[Detection],
+    frame_idx: int,
+    timestamp_sec: float,
+    alert_count: int,
+) -> np.ndarray:
+    annotated = frame.copy()
+    h, w = annotated.shape[:2]
+
+    # 1. Road surface hazard boxes
+    for anom in road_anomalies:
+        ax1, ay1, ax2, ay2 = anom.bbox
+        cv2.rectangle(annotated, (ax1, ay1), (ax2, ay2), (0, 140, 255), 2)
+        cv2.putText(
+            annotated,
+            f"ROAD HAZARD ({anom.confidence:.2f})",
+            (ax1, max(16, ay1 - 6)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.46,
+            (0, 165, 255),
+            1,
+            cv2.LINE_AA,
+        )
+
+    # 2. Tracked road users & trajectories
+    for track in active_tracks:
+        x1, y1, x2, y2 = track.bbox
+        is_flagged = len(track.active_flags) > 0
+        if is_flagged:
+            color = (60, 60, 240)  # Red BGR
+        elif track.category == "vru":
+            color = (0, 195, 255)  # Amber BGR
+        else:
+            color = (147, 181, 127)  # Muted green BGR
+
+        # Trajectory trail (only for flagged or actively moving road users)
+        if (is_flagged or (not track.is_stationary and track.speed_rel_proxy_kmh > 12.0)) and len(track.history) >= 3:
+            pts = np.array([(int(pt[2]), int(pt[3])) for pt in track.history[-8:]], dtype=np.int32)
+            cv2.polylines(annotated, [pts], False, color, 1, cv2.LINE_AA)
+
+        cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 1 if not is_flagged else 2)
+        est_kmh = int(round(track.speed_rel_proxy_kmh / 5.0) * 5)
+        state_lbl = "Parked" if track.is_stationary else f"Est. ~{est_kmh} km/h"
+        label = f"#{track.track_id} {track.class_name} · {state_lbl}"
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+        cv2.rectangle(annotated, (x1, max(0, y1 - th - 8)), (x1 + tw + 8, y1), color, -1)
+        cv2.putText(annotated, label, (x1 + 4, max(12, y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (15, 18, 22), 1, cv2.LINE_AA)
+
+        if is_flagged:
+            flag_txt = " | ".join(dict.fromkeys(track.active_flags))
+            cv2.putText(
+                annotated,
+                flag_txt[:42],
+                (x1, min(h - 8, y2 + 16)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.45,
+                (80, 80, 255),
+                1,
+                cv2.LINE_AA,
+            )
+
+    # 3. Top telemetry HUD strip
+    overlay = annotated.copy()
+    cv2.rectangle(overlay, (0, 0), (w, 34), (14, 17, 20), -1)
+    cv2.addWeighted(overlay, 0.78, annotated, 0.22, 0, annotated)
+    hud = (
+        f"SiFRA // SafeRoute AI  |  t={timestamp_sec:05.2f}s (F{frame_idx})  |  "
+        f"Tracked: {len(active_tracks)}  |  Alerts: {alert_count}"
+    )
+    cv2.putText(annotated, hud, (10, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (236, 239, 242), 1, cv2.LINE_AA)
+    return annotated
+
+
+def process_traffic_video(
+    video_path: Path,
+    session_id: str,
+    models_dir: Path,
+    outputs_dir: Path,
+    speed_limit_kmh: float = 65.0,
+    sensitivity: float = 1.0,
+    max_frames: int = 160,
+    progress_cb: Optional[Callable[[float, str, int, Optional[str]], None]] = None,
+) -> Dict[str, Any]:
+    """Run full CV detection, multi-object tracking, behavior & collision analysis on a video."""
+    outputs_dir.mkdir(parents=True, exist_ok=True)
+    snapshots_dir = outputs_dir / "snapshots" / session_id
+    snapshots_dir.mkdir(parents=True, exist_ok=True)
+
+    if progress_cb:
+        progress_cb(3.0, "Loading pretrained AI object detector", 0, None)
+
+    detector = RoadObjectDetector(models_dir=models_dir, conf_threshold=0.40)
+    if progress_cb:
+        progress_cb(8.0, f"Loaded {detector.backend_name}", 0, detector.backend_name)
+
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise RuntimeError(f"Unable to open video: {video_path}")
+
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 24.0)
+    if fps <= 0.1 or fps > 240.0:
+        fps = 24.0
+    raw_total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    raw_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 720)
+    raw_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 480)
+
+    # Scale wide videos to max 854px width for fast CPU processing while keeping aspect ratio
+    target_w = min(854, max(320, raw_w))
+    scale = target_w / max(1, raw_w)
+    target_h = int(round(raw_h * scale))
+    if target_h % 2 == 1:
+        target_h += 1
+
+    # Frame stride for long videos so analysis completes promptly without dropping temporal continuity
+    est_frames = raw_total if raw_total > 0 else max_frames
+    stride = 1 if est_frames <= max_frames else max(2, math.ceil(est_frames / max_frames))
+    effective_fps = fps / stride
+
+    tracker = MultiObjectTracker(fps=effective_fps, frame_width=target_w, frame_height=target_h)
+    rash_detector = RashDrivingDetector(speed_limit_proxy_kmh=speed_limit_kmh, sensitivity=sensitivity)
+    collision_analyzer = CollisionRiskAnalyzer(sensitivity=sensitivity)
+    alert_aggregator = SafetyAlertAggregator(cooldown_sec=6.0)
+
+    annotated_name = f"{session_id}_annotated.mp4"
+    annotated_path = outputs_dir / annotated_name
+    writer = None
+    for fourcc_code in ("mp4v", "avc1"):
+        fourcc = cv2.VideoWriter_fourcc(*fourcc_code)
+        cand = cv2.VideoWriter(str(annotated_path), fourcc, effective_fps, (target_w, target_h))
+        if cand.isOpened():
+            writer = cand
+            break
+        cand.release()
+
+    frame_overlays: List[Dict[str, Any]] = []
+    class_counts: Dict[str, int] = {}
+    unique_tracks_by_class: Dict[int, str] = {}
+    peak_track_frames: Dict[int, Tuple[float, int, float, np.ndarray]] = {}
+    rain_streak = 0
+    rain_counts: List[int] = []
+    raw_frame_idx = 0
+    processed_count = 0
+
+    try:
+        while cap.isOpened():
+            ret, frame = cap.read()
+            if not ret:
+                break
+
+            if raw_frame_idx % stride != 0:
+                raw_frame_idx += 1
+                continue
+
+            timestamp_sec = raw_frame_idx / fps
+            resized = cv2.resize(frame, (target_w, target_h)) if (raw_w != target_w or raw_h != target_h) else frame
+
+            detections = detector.detect(resized)
+            for d in detections:
+                class_counts[d.class_name] = class_counts.get(d.class_name, 0) + 1
+
+            active_tracks = tracker.update(detections, frame_idx=raw_frame_idx, timestamp_sec=timestamp_sec)
+            for tr in active_tracks:
+                unique_tracks_by_class[tr.track_id] = tr.class_name
+
+            behavior_signals = rash_detector.analyze_frame_tracks(
+                active_tracks, raw_frame_idx, timestamp_sec, target_w, target_h
+            )
+            collision_signals = collision_analyzer.analyze(
+                active_tracks, detections, raw_frame_idx, timestamp_sec, target_w, target_h
+            )
+            rain_info = detector.detect_windshield_raindrops(resized, existing=detections)
+            rain_counts.append(rain_info["raindrop_count"])
+            rain_signals: List[BehaviorSignal] = []
+            if rain_info["condition"] != "Clear":
+                rain_streak += 1
+                if rain_streak >= 5:
+                    rain_signals.append(
+                        BehaviorSignal(
+                            event_type="Windshield Rain / Reduced Visibility",
+                            severity="High" if rain_info["condition"] == "Heavy Rain" else "Medium",
+                            track_id=0,
+                            object_class="windshield_rain",
+                            timestamp_sec=timestamp_sec,
+                            frame_index=raw_frame_idx,
+                            confidence=rain_info["confidence"],
+                            evidence=(
+                                f"Detected {rain_info['raindrop_count']} localized raindrop(s) on windshield ROI "
+                                f"({rain_info['condition']}, sustained {rain_streak} frames)."
+                            ),
+                            metrics=rain_info,
+                        )
+                    )
+            else:
+                rain_streak = max(0, rain_streak - 1)
+
+            all_signals: List[BehaviorSignal] = behavior_signals + collision_signals + rain_signals
+
+            road_anomalies = [d for d in detections if d.category == "road_anomaly"]
+            annotated_frame = _draw_annotations(
+                resized,
+                active_tracks,
+                road_anomalies,
+                raw_frame_idx,
+                timestamp_sec,
+                len(alert_aggregator.alerts),
+            )
+
+            # Save evidence snapshots only for newly accepted (non-cooldown) alerts
+            prev_alert_len = len(alert_aggregator.alerts)
+            accepted = alert_aggregator.ingest_signals(all_signals)
+            for offset, sig in enumerate(accepted):
+                snap_name = f"evidence_f{raw_frame_idx}_t{sig.track_id}_{offset}.jpg"
+                snap_path = snapshots_dir / snap_name
+                cv2.imwrite(str(snap_path), annotated_frame)
+                alert_aggregator.attach_snapshot(
+                    prev_alert_len + offset,
+                    f"/media/outputs/snapshots/{session_id}/{snap_name}",
+                )
+
+            if writer is not None:
+                writer.write(annotated_frame)
+
+            # Cache peak-excursion frame per vehicle track so IsolationForest outliers can attach evidence
+            for tr in active_tracks:
+                if tr.category == "vehicle" and len(tr.history) >= 6:
+                    kin_intensity = tr.speed_rel_proxy_kmh + (abs(tr.vx_px_s) / max(1.0, float(target_w))) * 280.0
+                    prev_peak = peak_track_frames.get(tr.track_id)
+                    if prev_peak is None or kin_intensity > prev_peak[0]:
+                        peak_track_frames[tr.track_id] = (kin_intensity, raw_frame_idx, timestamp_sec, annotated_frame)
+
+            # Store normalized detection overlays per sampled frame for real-time Canvas sync in the UI
+            frame_overlays.append(
+                {
+                    "frame_index": raw_frame_idx,
+                    "timestamp_sec": round(timestamp_sec, 3),
+                    "tracks": [
+                        {
+                            "track_id": t.track_id,
+                            "class_name": t.class_name,
+                            "category": t.category,
+                            "confidence": t.confidence,
+                            "bbox_norm": [
+                                round(t.bbox[0] / target_w, 4),
+                                round(t.bbox[1] / target_h, 4),
+                                round(t.bbox[2] / target_w, 4),
+                                round(t.bbox[3] / target_h, 4),
+                            ],
+                            "speed_rel_proxy_kmh": t.speed_rel_proxy_kmh,
+                            "is_stationary": t.is_stationary,
+                            "motion_state": t.motion_state,
+                            "flags": list(dict.fromkeys(t.active_flags)),
+                            "trail_norm": [
+                                [round(pt[2] / target_w, 4), round(pt[3] / target_h, 4)]
+                                for pt in t.history[-12:]
+                            ],
+                        }
+                        for t in active_tracks
+                    ],
+                    "road_hazards": [
+                        {
+                            "class_name": a.class_name,
+                            "confidence": a.confidence,
+                            "bbox_norm": [
+                                round(a.bbox[0] / target_w, 4),
+                                round(a.bbox[1] / target_h, 4),
+                                round(a.bbox[2] / target_w, 4),
+                                round(a.bbox[3] / target_h, 4),
+                            ],
+                        }
+                        for a in road_anomalies
+                    ],
+                }
+            )
+
+            processed_count += 1
+            raw_frame_idx += 1
+
+            if progress_cb and processed_count % 5 == 0:
+                total_expected = max(1, math.ceil(est_frames / stride))
+                pct = min(92.0, 10.0 + (processed_count / total_expected) * 82.0)
+                progress_cb(
+                    pct,
+                    f"Scanning frame {raw_frame_idx} ({len(active_tracks)} tracked, {len(alert_aggregator.alerts)} alerts)",
+                    processed_count,
+                    detector.backend_name,
+                )
+
+            if processed_count >= max_frames:
+                break
+    finally:
+        cap.release()
+        if writer is not None:
+            writer.release()
+
+    # Run unsupervised IsolationForest anomaly model across all observed vehicle trajectories
+    anomaly_scores = rash_detector.score_corridor_anomalies(list(tracker.tracks.values()), frame_width=target_w)
+    existing_alert_tracks = {a.get("track_id") for a in alert_aggregator.alerts if a.get("track_id")}
+    ml_signals: List[BehaviorSignal] = []
+    for tid, ml_score in sorted(anomaly_scores.items(), key=lambda kv: kv[1], reverse=True):
+        tr = tracker.tracks.get(tid)
+        if not tr or len(tr.history) < 10 or tid in existing_alert_tracks or ml_score < 0.48:
+            continue
+        peak_spd = float(max(tr.speed_history)) if tr.speed_history else 0.0
+        spd_std = float(np.std(tr.speed_history)) if len(tr.speed_history) > 1 else 0.0
+        avg_lat_norm = (float(np.mean(tr.lateral_vel_history)) / max(1.0, float(target_w))) if tr.lateral_vel_history else 0.0
+        # Require both ML statistical outlier score AND real elevated kinematic variability (avoids flagging calm cars)
+        if (avg_lat_norm >= 0.036 and spd_std >= 7.5) or (peak_spd >= speed_limit_kmh * 0.95 and spd_std >= 11.0):
+            peak_info = peak_track_frames.get(tid)
+            ev_frame = peak_info[1] if peak_info else tr.last_frame
+            ev_ts = peak_info[2] if peak_info else tr.history[-1][1]
+            ml_signals.append(
+                BehaviorSignal(
+                    event_type="Erratic Vehicle Movement",
+                    severity="High" if ml_score >= 0.60 else "Medium",
+                    track_id=tid,
+                    object_class=tr.class_name,
+                    timestamp_sec=ev_ts,
+                    frame_index=ev_frame,
+                    confidence=round(min(0.92, 0.58 + ml_score * 0.35), 2),
+                    evidence=(
+                        f"Scikit-Learn IsolationForest flagged Track #{tid} ({tr.class_name}) as a corridor trajectory "
+                        f"anomaly (score {ml_score:.3f}, lateral flow {avg_lat_norm:.3f} width/s, speed σ {spd_std:.1f} km/h proxy)."
+                    ),
+                    metrics={
+                        "ml_anomaly_score": ml_score,
+                        "avg_lat_norm": round(avg_lat_norm, 4),
+                        "speed_std_proxy_kmh": round(spd_std, 1),
+                        "peak_speed_rel_proxy_kmh": round(peak_spd, 1),
+                    },
+                )
+            )
+            if len(ml_signals) >= 2:
+                break
+
+    if ml_signals:
+        prev_ml_len = len(alert_aggregator.alerts)
+        accepted_ml = alert_aggregator.ingest_signals(ml_signals)
+        for offset, sig in enumerate(accepted_ml):
+            peak_info = peak_track_frames.get(sig.track_id)
+            if peak_info is not None:
+                snap_name = f"evidence_ml_f{sig.frame_index}_t{sig.track_id}_{offset}.jpg"
+                cv2.imwrite(str(snapshots_dir / snap_name), peak_info[3])
+                alert_aggregator.attach_snapshot(
+                    prev_ml_len + offset,
+                    f"/media/outputs/snapshots/{session_id}/{snap_name}",
+                )
+
+    alerts = alert_aggregator.get_prioritized_alerts()
+    duration_analyzed = round((raw_frame_idx / fps), 2) if raw_frame_idx > 0 else 0.0
+
+    for alert in alerts:
+        tid = alert.get("track_id")
+        if tid and tid in anomaly_scores:
+            alert.setdefault("metadata", {})["ml_anomaly_score"] = anomaly_scores[tid]
+
+    score_data = compute_safety_score(
+        alerts=alerts,
+        total_tracked_objects=len(unique_tracks_by_class),
+        duration_sec=duration_analyzed,
+    )
+
+    reasoning_summary = build_session_reasoning_summary(
+        session_meta={
+            "processed_frames": processed_count,
+            "duration_sec": duration_analyzed,
+            "detector_model": detector.backend_name,
+        },
+        alerts=alerts,
+        safety_score=score_data["overall_score"],
+        unique_tracks_count=len(unique_tracks_by_class),
+    )
+
+    tracked_summary = [
+        {
+            "track_id": t.track_id,
+            "class_name": t.class_name,
+            "category": t.category,
+            "frames_observed": len(t.history),
+            "peak_speed_rel_proxy_kmh": round(max(t.speed_history), 1) if t.speed_history else 0.0,
+            "avg_speed_rel_proxy_kmh": round(sum(t.speed_history) / len(t.speed_history), 1) if t.speed_history else 0.0,
+            "motion_state": t.motion_state,
+            "is_stationary": t.is_stationary,
+            "ml_anomaly_score": t.ml_anomaly_score,
+            "speed_is_calibrated": False,
+        }
+        for t in sorted(tracker.tracks.values(), key=lambda x: x.track_id)
+    ]
+
+    summary = {
+        "situation_summary": reasoning_summary,
+        "detector_model": detector.backend_name,
+        "tracker_method": "ByteTrack-Style Two-Stage IoU + OpenCV KalmanFilter",
+        "ai_stack": [
+            f"1. Deep Learning CNN Object Detection: {detector.backend_name}",
+            "2. Bayesian State Estimation: 4-State OpenCV KalmanFilter + Two-Stage Tracker",
+            "3. Unsupervised ML Anomaly Model: Scikit-Learn IsolationForest on multi-frame trajectories",
+            "4. Grounded NLG Safety Reasoning & Corrective Interventions",
+        ],
+        "speed_measurement_note": (
+            "Vehicle speeds are uncalibrated relative pixel-displacement proxies (assuming ~4.2m average vehicle length), "
+            "not calibrated real-world radar/homography measurements."
+        ),
+        "processed_frames": processed_count,
+        "duration_analyzed_sec": duration_analyzed,
+        "unique_tracked_objects": len(unique_tracks_by_class),
+        "detection_counts_by_class": class_counts,
+        "windshield_condition": (
+            "Heavy Rain" if (rain_counts and max(rain_counts) >= 14 and sum(1 for c in rain_counts if c >= 6) >= 5)
+            else ("Light Rain" if sum(1 for c in rain_counts if c >= 6) >= 5 else "Clear")
+        ),
+        "tracked_objects": tracked_summary,
+    }
+
+    detections_payload = {
+        "video_width": target_w,
+        "video_height": target_h,
+        "frame_overlays": frame_overlays,
+    }
+
+    return {
+        "detector_model": detector.backend_name,
+        "processed_frames": processed_count,
+        "annotated_video_url": f"/media/outputs/{annotated_name}" if annotated_path.exists() else None,
+        "alerts": alerts,
+        "score_data": score_data,
+        "summary": summary,
+        "detections_payload": detections_payload,
+    }

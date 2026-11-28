@@ -1,0 +1,34 @@
+# SafeRoute AI - Requirements
+# Pinned versions for reproducible demo environment
+
+# Core Framework
+fastapi>=0.115.0
+uvicorn>=0.30.0
+httpx>=0.27.0
+
+# Computer Vision & AI
+opencv-python==4.9.0.80
+scikit-learn>=1.5.0
+pillow==10.4.0
+
+# Data Processing
+pandas>=2.2.3
+pydantic>=2.6.0
+numpy>=2.5.0
+
+# Visualization
+plotly==5.19.0
+
+# Database
+sqlalchemy==2.0.25
+
+# Utilities
+python-dotenv==1.0.1
+
+# Optional: Map visualization (install if needed)
+# folium==0.14.0
+# streamlit-folium==0.15.0
+
+# Testing
+pytest==8.0.0
+pytest-cov==4.1.0

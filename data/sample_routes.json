@@ -1,0 +1,123 @@
+{
+  "hyderabad_demo_routes": [
+    {
+      "route_id": "route_a",
+      "name": "Route A: Inner Ring Road (Current)",
+      "description": "Direct route through city center via Inner Ring Road",
+      "distance_km": 12.5,
+      "duration_min": 22,
+      "hazard_count": 3,
+      "hazard_exposure_score": 65,
+      "traffic_risk_score": 70,
+      "driver_safety_score": 45,
+      "simulated": true,
+      "geometry": [
+        [17.3850, 78.4867],
+        [17.3900, 78.4900],
+        [17.4000, 78.4950],
+        [17.4100, 78.5000],
+        [17.4200, 78.5050],
+        [17.4300, 78.5100]
+      ],
+      "metadata": {
+        "road_type": "urban_arterial",
+        "lanes": 4,
+        "speed_limit": 50,
+        "crossings": 5,
+        "schools_nearby": 2
+      }
+    },
+    {
+      "route_id": "route_b",
+      "name": "Route B: Outer Ring Road (Recommended)",
+      "description": "Bypass route via Outer Ring Road - slightly longer but significantly safer",
+      "distance_km": 16.2,
+      "duration_min": 26,
+      "hazard_count": 0,
+      "hazard_exposure_score": 15,
+      "traffic_risk_score": 20,
+      "driver_safety_score": 80,
+      "simulated": true,
+      "geometry": [
+        [17.3850, 78.4867],
+        [17.3800, 78.4700],
+        [17.3700, 78.4500],
+        [17.3600, 78.4300],
+        [17.3500, 78.4100],
+        [17.3400, 78.3900],
+        [17.3300, 78.3700],
+        [17.3200, 78.3500]
+      ],
+      "metadata": {
+        "road_type": "expressway",
+        "lanes": 6,
+        "speed_limit": 80,
+        "crossings": 0,
+        "schools_nearby": 0
+      }
+    },
+    {
+      "route_id": "route_c",
+      "name": "Route C: Service Road Alternative",
+      "description": "Parallel service road route with moderate traffic and signals",
+      "distance_km": 14.8,
+      "duration_min": 30,
+      "hazard_count": 2,
+      "hazard_exposure_score": 40,
+      "traffic_risk_score": 45,
+      "driver_safety_score": 60,
+      "simulated": true,
+      "geometry": [
+        [17.3850, 78.4867],
+        [17.3880, 78.4880],
+        [17.3950, 78.4920],
+        [17.4050, 78.4980],
+        [17.4150, 78.5020],
+        [17.4250, 78.5080],
+        [17.4300, 78.5100]
+      ],
+      "metadata": {
+        "road_type": "service_road",
+        "lanes": 2,
+        "speed_limit": 40,
+        "crossings": 8,
+        "schools_nearby": 1
+      }
+    }
+  ],
+  "generic_routes": [
+    {
+      "route_id": "route_1",
+      "name": "Shortest Route",
+      "distance_km": 10.0,
+      "duration_min": 18,
+      "hazard_count": 4,
+      "hazard_exposure_score": 70,
+      "traffic_risk_score": 75,
+      "driver_safety_score": 40,
+      "simulated": true
+    },
+    {
+      "route_id": "route_2",
+      "name": "Balanced Route",
+      "distance_km": 12.5,
+      "duration_min": 22,
+      "hazard_count": 2,
+      "hazard_exposure_score": 35,
+      "traffic_risk_score": 40,
+      "driver_safety_score": 65,
+      "simulated": true
+    },
+    {
+      "route_id": "route_3",
+      "name": "Safest Route",
+      "distance_km": 15.0,
+      "duration_min": 28,
+      "hazard_count": 0,
+      "hazard_exposure_score": 10,
+      "traffic_risk_score": 15,
+      "driver_safety_score": 85,
+      "simulated": true
+    }
+  ]
+}

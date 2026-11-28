@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SFRA — Continuous 3D Road Safety Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="sticky-viewport">
+    <!-- Matte oceanic background layers -->
+    <div class="bg-ambient" aria-hidden="true"></div>
+    <div class="bg-grid-lines" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+    </div>
+
+    <!-- Top Navigation -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#top" class="brand" id="brand-reset">
+          <span class="brand-badge">SFRA</span>
+          <span class="brand-sub">Spatial Flow &amp; Risk Analytics</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <button type="button" class="nav-link" data-face-target="sfra">Overview</button>
+          <button type="button" class="nav-link" data-face-target="predict">Predict</button>
+          <button type="button" class="nav-link" data-face-target="guide">Telemetry</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <div class="segmented" role="group" aria-label="Rotation mode">
+            <button
+              type="button"
+              class="seg-btn is-active"
+              id="btn-continuous"
+              data-mode="continuous"
+              aria-pressed="true"
+            >
+              Continuous
+            </button>
+            <button
+              type="button"
+              class="seg-btn"
+              id="btn-preset"
+              data-mode="preset"
+              aria-pressed="false"
+            >
+              Preset
+            </button>
+          </div>
+
+          <span class="mode-chip" id="mode-chip" title="Scroll or drag freely — no preset angle locks">
+            <span class="mode-dot"></span>
+            <span id="mode-badge-text">Continuous 3D</span>
+          </span>
+          <button type="button" class="nav-cta" id="open-demo-btn">Explore Demo</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Split Stage -->
+    <main class="stage-grid">
+      <!-- Left Column: Dynamic Editorial Content -->
+      <section class="editorial-pane" id="editorial-pane" aria-live="polite">
+        <div class="eyebrow-row">
+          <span class="eyebrow" id="editorial-eyebrow">00 // CONTINUOUS 3D STAGE</span>
+        </div>
+
+        <div class="headline-wrap">
+          <h1 class="headline" id="editorial-headline">SFRA</h1>
+        </div>
+
+        <p class="subheadline" id="editorial-subheadline">
+          Spatial Flow &amp; Risk Analytics.
+        </p>
+
+        <p class="body-copy" id="editorial-body">
+          The cube follows your scroll direction smoothly, letting you pause and inspect at any angle—or grab and orbit freely in 3D space without preset jumps.
+        </p>
+
+        <div class="cta-row">
+          <button type="button" class="primary-cta" id="primary-cta-btn">
+            <span id="primary-cta-label">Explore Platform</span>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button type="button" class="reset-drag-btn hidden" id="reset-angle-btn">
+            Reset Orientation
+          </button>
+        </div>
+
+        <p class="cta-micro">
+          Scroll continuously in any direction · Drag cube or use arrow keys · Press R to reset
+        </p>
+      </section>
+
+      <!-- Right Column: Unrestricted 3D Cube Stage (previous SFRA cube design + continuous-3d-cube rotation) -->
+      <section class="cube-stage" id="cube-stage" aria-label="Interactive 3D SFRA cube">
+        <div class="cube-glow" id="cube-glow" aria-hidden="true"></div>
+
+        <!-- Dashed elliptical orbit ring on floor plane -->
+        <div class="orbit-ring" aria-hidden="true">
+          <div class="orbit-ring-inner"></div>
+        </div>
+
+        <div class="cube-perspective" id="cube-perspective">
+          <div class="cube" id="cube">
+            <!-- Face 0: Front (+Z) -->
+            <article class="cube-face face-front" data-face="sfra">
+              <div class="face-header">
+                <span class="face-code">01 / CORE</span>
+                <span class="face-tag">INTELLIGENT ALERTS</span>
+              </div>
+              <div class="face-title">SAFEROUTE</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" d="M12 66 H66 V40 H134 V26 H204" />
+                  <circle class="chart-node" cx="12" cy="66" r="3.5" />
+                  <circle class="chart-node" cx="66" cy="40" r="3" />
+                  <circle class="chart-node" cx="134" cy="26" r="3" />
+                  <circle class="chart-node" cx="204" cy="26" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>CORRECTIVE INTERVENTIONS</span>
+                <span>99.4% REAL-TIME</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+
+            <!-- Face 1: Right (+X) -->
+            <article class="cube-face face-right" data-face="predict">
+              <div class="face-header">
+                <span class="face-code">02 / COLLISION</span>
+                <span class="face-tag">TTC MATRIX</span>
+              </div>
+              <div class="face-title">PREDICT</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" d="M12 64 H54 V46 H112 V34 H162 V18 H206" />
+                  <circle class="chart-node" cx="12" cy="64" r="3.5" />
+                  <circle class="chart-node" cx="112" cy="34" r="3" />
+                  <circle class="chart-node" cx="206" cy="18" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>FORWARD COLLISION FCW</span>
+                <span>&lt; 1.2S INTERVENTION</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+
+            <!-- Face 2: Back (-Z) -->
+            <article class="cube-face face-back" data-face="route">
+              <div class="face-header">
+                <span class="face-code">03 / HAZARDS</span>
+                <span class="face-tag">ROAD CONDITIONS</span>
+              </div>
+              <div class="face-title">HAZARDS</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" d="M12 58 H74 V32 H140 V48 H206" />
+                  <circle class="chart-node" cx="12" cy="58" r="3.5" />
+                  <circle class="chart-node" cx="74" cy="32" r="3" />
+                  <circle class="chart-node" cx="140" cy="48" r="3" />
+                  <circle class="chart-node" cx="206" cy="48" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>POTHOLE &amp; DEBRIS SCAN</span>
+                <span>FOG &amp; SLICK ALERT</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+
+            <!-- Face 3: Left (-X) -->
+            <article class="cube-face face-left" data-face="guide">
+              <div class="face-header">
+                <span class="face-code">04 / DRIVER</span>
+                <span class="face-tag">SAFETY SCORE</span>
+              </div>
+              <div class="face-title">FEEDBACK</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" d="M12 62 H82 V46 H148 V24 H206" />
+                  <circle class="chart-node" cx="12" cy="62" r="3.5" />
+                  <circle class="chart-node" cx="82" cy="46" r="3" />
+                  <circle class="chart-node" cx="148" cy="24" r="3" />
+                  <circle class="chart-node" cx="206" cy="24" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>CORRECTIVE COACHING</span>
+                <span>0-100 SAFETY RATING</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+
+            <!-- Face 4: Top (-Y) -->
+            <article class="cube-face face-top" data-face="data">
+              <div class="face-header">
+                <span class="face-code">05 / ENFORCE</span>
+                <span class="face-tag">TECH-ENABLED</span>
+              </div>
+              <div class="face-title">VIOLATIONS</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" d="M12 60 H62 V36 H128 V42 H206" />
+                  <circle class="chart-node" cx="12" cy="60" r="3.5" />
+                  <circle class="chart-node" cx="62" cy="36" r="3" />
+                  <circle class="chart-node" cx="128" cy="42" r="3" />
+                  <circle class="chart-node" cx="206" cy="42" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>EVIDENTIARY DOCKET</span>
+                <span>SIMULATED E-CHALLAN</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+
+            <!-- Face 5: Bottom (+Y) -->
+            <article class="cube-face face-bottom" data-face="forward">
+              <div class="face-header">
+                <span class="face-code">06 / AI VISION</span>
+                <span class="face-tag">TRAFFIC CAM</span>
+              </div>
+              <div class="face-title">RASH AI</div>
+              <div class="face-chart" aria-hidden="true">
+                <svg viewBox="0 0 220 84" preserveAspectRatio="none">
+                  <g class="chart-grid">
+                    <line x1="0" y1="16" x2="220" y2="16" />
+                    <line x1="0" y1="42" x2="220" y2="42" />
+                    <line x1="0" y1="68" x2="220" y2="68" />
+                  </g>
+                  <path class="chart-line" d="M12 68 H68 V46 H138 V26 H206" />
+                  <circle class="chart-node" cx="12" cy="68" r="3.5" />
+                  <circle class="chart-node" cx="68" cy="46" r="3" />
+                  <circle class="chart-node" cx="138" cy="26" r="3" />
+                  <circle class="chart-node" cx="206" cy="26" r="3.5" />
+                </svg>
+              </div>
+              <div class="face-footer">
+                <span>VIDEO UPLOAD &amp; TRACKING</span>
+                <span>RASH DRIVING RECOGNITION</span>
+              </div>
+              <div class="face-shade"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Chapter Cards + Continuous Footer -->
+    <footer class="bottom-dock">
+      <div class="chapter-strip" id="chapter-strip" role="tablist" aria-label="Cube faces">
+        <button type="button" class="chapter-card is-active" data-face="sfra">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">01</span>
+            <span class="chapter-name">CORE</span>
+          </span>
+        </button>
+        <button type="button" class="chapter-card" data-face="predict">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">02</span>
+            <span class="chapter-name">COLLISION</span>
+          </span>
+        </button>
+        <button type="button" class="chapter-card" data-face="route">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">03</span>
+            <span class="chapter-name">HAZARDS</span>
+          </span>
+        </button>
+        <button type="button" class="chapter-card" data-face="guide">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">04</span>
+            <span class="chapter-name">DRIVER</span>
+          </span>
+        </button>
+        <button type="button" class="chapter-card" data-face="data">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">05</span>
+            <span class="chapter-name">VIOLATIONS</span>
+          </span>
+        </button>
+        <button type="button" class="chapter-card" data-face="forward">
+          <span class="chapter-dot"></span>
+          <span class="chapter-meta">
+            <span class="chapter-idx">06</span>
+            <span class="chapter-name">TRAFFIC CAM</span>
+          </span>
+        </button>
+      </div>
+
+      <div class="footer-meta">
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="footer-row">
+          <span id="state-readout">SFRA // Unrestricted Continuous Scroll-to-3D</span>
+          <div class="footer-right">
+            <span id="face-blend-readout">Visible: SFRA 100% — stop at any angle</span>
+            <label class="sensitivity-control" for="sensitivity">
+              <span>Sensitivity</span>
+              <input type="range" id="sensitivity" min="0.4" max="2.2" step="0.1" value="1.0" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Interactive Inspection / Demo Modal -->
+  <div class="modal-backdrop hidden" id="demo-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="eyebrow" id="modal-eyebrow">CONTINUOUS 3D ENGINE</span>
+        <button type="button" class="modal-close" id="close-demo-btn" aria-label="Close modal">✕</button>
+      </div>
+      <h2 id="modal-title">True Scroll-Linked 3D Rotation</h2>
+      <p class="modal-desc">
+        Unlike frame-linked prototypes that only transition between discrete presets, this build maps 2D scroll deltas and pointer drag directly to a continuous quaternion model—letting you stop cleanly at any angle.
+      </p>
+      <div class="modal-stats">
+        <div class="stat-box">
+          <span class="stat-label">Current Quaternion</span>
+          <span class="stat-value" id="modal-quat">w: 1.000, x: 0.000, y: 0.000, z: 0.000</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Visible Faces (Normal Z &gt; 0)</span>
+          <span class="stat-value" id="modal-faces">SFRA 100%</span>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="primary-cta" id="modal-resume-btn">Back to Interactive Cube</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
