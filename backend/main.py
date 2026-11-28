@@ -97,6 +97,21 @@ async def serve_demo_interface() -> Response:
     return HTMLResponse(content=demo_file.read_text(encoding="utf-8"))
 
 
+@app.get("/manifest.json")
+async def serve_pwa_manifest() -> Dict[str, Any]:
+    """Serve Web App Manifest so mobile browsers can install SafeRoute AI to Home Screen."""
+    return {
+        "name": "SiFRA × SafeRoute AI",
+        "short_name": "SafeRoute AI",
+        "start_url": "/demo",
+        "display": "standalone",
+        "background_color": "#0e1114",
+        "theme_color": "#0e1114",
+        "orientation": "any",
+        "description": "Dashcam AI safety alerts, collision risk detection, and driver suggestions.",
+    }
+
+
 def _cleanup_previous_media(keep_session_id: Optional[str] = None) -> Dict[str, Any]:
     """Delete previous uploaded videos, annotated outputs, and frame snapshots."""
     import shutil
@@ -449,6 +464,23 @@ async def simulate_violation_submission(report_id: str) -> Dict[str, Any]:
             "notice": "Prototype simulation confirmation only. No report was sent to official traffic authorities.",
         },
     }
+
+
+@app.get("/api/sessions/{session_id}/annotated-video")
+async def download_annotated_video(session_id: str) -> Response:
+    """Download the annotated MP4 video with AI detection overlays burned in."""
+    session = db.get_session(session_id)
+    if not session or not session.get("annotated_video_url"):
+        raise HTTPException(status_code=404, detail="Annotated video not available for this session.")
+    file_name = Path(session["annotated_video_url"]).name
+    file_path = OUTPUTS_DIR / file_name
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="Annotated video file missing on disk.")
+    return FileResponse(
+        path=str(file_path),
+        media_type="video/mp4",
+        filename=f"saferoute_{session_id}_annotated.mp4",
+    )
 
 
 @app.get("/api/sessions/{session_id}/report")

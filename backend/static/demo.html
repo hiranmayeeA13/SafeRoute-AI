@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e1114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
   <title>SiFRA × SafeRoute AI — Intelligent Safety Alerts &amp; Video Analysis</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -222,7 +226,7 @@
 
     .controls-row {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
       margin-bottom: 14px;
     }
@@ -581,6 +585,88 @@
       .controls-row { grid-template-columns: 1fr; }
       .alert-cat-grid { grid-template-columns: 1fr; }
     }
+
+    .mobile-bottom-nav {
+      display: none;
+    }
+
+    @media (max-width: 768px) {
+      html, body {
+        overflow-x: hidden;
+      }
+      .topbar {
+        padding: 10px 14px;
+        gap: 8px;
+      }
+      .brand-title {
+        font-size: 0.88rem;
+      }
+      .container {
+        padding: 14px 12px 84px;
+        gap: 14px;
+      }
+      .card {
+        padding: 14px;
+        border-radius: 14px;
+      }
+      h2 {
+        font-size: 1.05rem;
+      }
+      .btn {
+        min-height: 40px;
+        padding: 8px 13px;
+        font-size: 0.8rem;
+      }
+      .field input {
+        font-size: 16px;
+        min-height: 42px;
+      }
+      .tab-bar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .tab-btn {
+        justify-content: center;
+        text-align: center;
+      }
+      .kpi-val {
+        font-size: 1.3rem;
+      }
+      .evidence-thumb {
+        max-width: 100%;
+      }
+      .mobile-bottom-nav {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 30;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        background: rgba(14, 17, 20, 0.96);
+        backdrop-filter: blur(10px);
+        border-top: 1px solid var(--border-strong);
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+        gap: 4px;
+      }
+      .mobile-nav-btn {
+        appearance: none;
+        background: transparent;
+        border: none;
+        color: var(--text-sec);
+        font-family: "Space Grotesk", sans-serif;
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 8px 4px;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      .mobile-nav-btn.is-active {
+        color: #0e1114;
+        background: var(--green);
+      }
+    }
   </style>
 </head>
 <body>
@@ -601,11 +687,6 @@
   <main class="container">
     <div class="error-banner" id="error-banner"></div>
 
-    <div class="tab-bar" role="tablist">
-      <button type="button" class="btn tab-btn is-active" data-tab="analysis">Dashcam AI Analysis</button>
-      <button type="button" class="btn tab-btn" data-tab="future-scope">Future Scope (GPS &amp; Google Maps)</button>
-    </div>
-
     <div class="tab-panel" id="tab-analysis">
 
     <!-- Plain-language 3-step guide so anyone can analyze footage -->
@@ -614,7 +695,7 @@
         <div>
           <div class="eyebrow">HOW TO ANALYZE A VIDEO IN 3 STEPS</div>
           <div style="font-size:0.9rem; color:var(--text-sec); margin-top:4px;">
-            <strong style="color:var(--text);">1.</strong> Upload any road video (or click <em>Load Sample Traffic MP4</em>) &nbsp;→&nbsp;
+            <strong style="color:var(--text);">1.</strong> Upload any road video (or click <em>Load Sample Dashcam MP4</em>) &nbsp;→&nbsp;
             <strong style="color:var(--text);">2.</strong> Click <em>Start AI Analysis</em> &nbsp;→&nbsp;
             <strong style="color:var(--text);">3.</strong> Review alerts, safety score, and incident reports below.
           </div>
@@ -627,24 +708,20 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="eyebrow">01 // TRAFFIC CAMERA VIDEO &amp; AI PIPELINE</div>
+            <div class="eyebrow">01 · DASH CAMERA VIDEO &amp; AI PIPELINE</div>
             <h2>Upload Footage &amp; Run Computer Vision Analysis</h2>
           </div>
-          <button type="button" class="btn" id="btn-load-benchmark">Load Sample Traffic MP4</button>
+          <button type="button" class="btn" id="btn-load-benchmark">Load Sample Dashcam MP4</button>
         </div>
 
         <label class="upload-zone" id="upload-zone" for="video-file-input">
           <input type="file" id="video-file-input" accept=".mp4,.avi,.mov,.mkv,.webm,.m4v,video/*" hidden />
-          <div style="font-weight: 600; margin-bottom: 4px;">Drop traffic camera video here or click to browse</div>
+          <div style="font-weight: 600; margin-bottom: 4px;">Drop dash camera video here or click to browse</div>
           <div style="font-size: 0.8rem; color: var(--text-sec);">Supported: MP4, AVI, MOV, MKV, WebM (max 250 MB)</div>
           <div id="upload-filename" style="margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; color: var(--amber);"></div>
         </label>
 
         <div class="controls-row">
-          <label class="field">
-            <span>Speed Limit Reference (km/h)</span>
-            <input type="number" id="input-speed-limit" value="65" min="20" max="160" />
-          </label>
           <label class="field">
             <span>Alert Sensitivity (0.4 = relaxed, 2.0 = strict)</span>
             <input type="number" id="input-sensitivity" value="1.4" min="0.4" max="2.0" step="0.1" />
@@ -666,7 +743,7 @@
             Auto-delete previous video &amp; frame snapshots
           </label>
           <button type="button" class="btn" id="btn-clear-storage">Clear Previous Files</button>
-          <a class="btn hidden" id="btn-download-annotated" style="display: none;" download>Download Annotated MP4</a>
+          <a class="btn" id="btn-download-annotated" style="display: none;" download>Download Annotated MP4</a>
         </div>
         <div id="storage-status-text" style="margin-top: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--text-muted);"></div>
 
@@ -679,7 +756,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="eyebrow">02 // LIVE DETECTION OVERLAY PLAYER</div>
+            <div class="eyebrow">02 · LIVE DETECTION OVERLAY PLAYER</div>
             <h2>Preview &amp; Tracked Trajectory Inspection</h2>
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
@@ -690,7 +767,7 @@
 
         <div class="video-stage" id="video-stage">
           <div class="video-placeholder" id="video-placeholder">
-            Upload a traffic camera video (or load the sample MP4) to preview footage and inspect AI detection overlays.
+            Upload a dash camera video (or load the sample MP4) to preview footage and inspect AI detection overlays.
           </div>
           <video id="preview-video" controls controlsList="nofullscreen" playsinline style="display: none;"></video>
           <canvas id="overlay-canvas"></canvas>
@@ -705,7 +782,7 @@
     <section class="card" id="summary-section">
       <div class="card-header">
         <div>
-          <div class="eyebrow">03 // SAFETY SCORING &amp; GROUNDED SITUATION SUMMARY</div>
+          <div class="eyebrow">03 · SAFETY SCORING &amp; GROUNDED SITUATION SUMMARY</div>
           <h2>Overall Safety Assessment</h2>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -735,7 +812,7 @@
       </div>
 
       <div class="formula-box" id="situation-summary">
-        Upload and analyze a traffic camera video to generate a detection-grounded safety assessment and score formula breakdown.
+        Upload and analyze a dash camera video to generate a detection-grounded safety assessment and score formula breakdown.
       </div>
       <div class="formula-box" id="ai-stack-box" style="display: none;"></div>
       <div class="formula-box" id="score-formula" style="display: none;"></div>
@@ -745,7 +822,7 @@
     <section class="card" id="suggestions-section">
       <div class="card-header">
         <div>
-          <div class="eyebrow">04 // DRIVER SUGGESTIONS &amp; RECOMMENDED ACTIONS</div>
+          <div class="eyebrow">04 · DRIVER SUGGESTIONS &amp; RECOMMENDED ACTIONS</div>
           <h2>What the System Advises the Driver to Do</h2>
         </div>
         <span class="pill" id="suggestions-count-pill">Awaiting analysis</span>
@@ -760,7 +837,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="eyebrow">05 // CATEGORIZED SAFETY ALERTS</div>
+            <div class="eyebrow">05 · CATEGORIZED SAFETY ALERTS</div>
             <h2>Safety Alerts by Category</h2>
           </div>
           <span class="pill" id="alerts-count-pill">0 alerts</span>
@@ -788,7 +865,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <div class="eyebrow">06 // POSSIBLE COLLISIONS &amp; CRITICAL EVENTS</div>
+            <div class="eyebrow">06 · POSSIBLE COLLISIONS &amp; CRITICAL EVENTS</div>
             <h2>Where Possible Collisions &amp; Hazards Occurred</h2>
           </div>
           <span class="pill" id="incidents-count-pill">0 events</span>
@@ -799,55 +876,13 @@
       </div>
     </section>
     </div>
-
-    <div class="tab-panel is-hidden" id="tab-future-scope">
-      <section class="card">
-        <div class="card-header">
-          <div>
-            <div class="eyebrow">ROADMAP // GPS, GOOGLE MAPS &amp; SENSOR FUSION</div>
-            <h2>Future Scope: Real-World Speed Limits &amp; Context Awareness</h2>
-          </div>
-          <span class="pill">Planned Architecture</span>
-        </div>
-        <div class="scope-grid">
-          <div class="scope-card">
-            <div class="eyebrow">01 // GOOGLE MAPS ROADS API</div>
-            <h3>Automatic Posted Speed Limit Lookup</h3>
-            <p>
-              Pair dashcam GPS coordinates (NMEA / GPX / mobile telemetry) with the <strong>Google Maps Roads API</strong>
-              (<code>nearestRoads</code> &amp; <code>speedLimits</code>) to automatically fetch the exact posted speed limit
-              for the current road segment—replacing the manual speed-limit input across highways, city streets, and school zones.
-            </p>
-          </div>
-          <div class="scope-card">
-            <div class="eyebrow">02 // GPS + HOMOGRAPHY FUSION</div>
-            <h3>Calibrated True Speed &amp; Braking Distance</h3>
-            <p>
-              Fuse live GPS velocity or OBD-II vehicle speed with camera homography calibration to convert relative
-              pixel-displacement estimates into calibrated real-world <strong>km/h</strong>, dynamic safe-headway thresholds,
-              and wet-road stopping-distance warnings during windshield rain.
-            </p>
-          </div>
-          <div class="scope-card">
-            <div class="eyebrow">03 // LIVE MAPS &amp; WEATHER LAYERS</div>
-            <h3>Traffic, Construction &amp; Hazard Crowdsourcing</h3>
-            <p>
-              Integrate Google Maps live traffic and weather layers to anticipate slowdowns ahead, and optionally
-              pin anonymized road-hazard detections (potholes, debris, heavy rain zones, near-miss hotspots) onto a shared fleet safety map.
-            </p>
-          </div>
-          <div class="scope-card">
-            <div class="eyebrow">04 // CLOUD MULTIMODAL AI</div>
-            <h3>Selective VLM Verification on Flagged Clips</h3>
-            <p>
-              Keep real-time YOLO + Kalman tracking local on-device for zero latency, while optionally sending only flagged
-              critical snapshots to a cloud multimodal model (e.g., Gemini Vision) to verify traffic-light colors, signage, and complex intersections.
-            </p>
-          </div>
-        </div>
-      </section>
-    </div>
   </main>
+
+  <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+    <button type="button" class="mobile-nav-btn is-active" data-mnav="upload">Upload</button>
+    <button type="button" class="mobile-nav-btn" data-mnav="player">Player</button>
+    <button type="button" class="mobile-nav-btn" data-mnav="alerts">Alerts</button>
+  </nav>
 
   <script>
     (() => {
@@ -928,7 +963,7 @@
         try {
           const data = await apiFetch('/api/health');
           statusPill.classList.remove('is-offline');
-          statusText.textContent = data.yolo_dnn_ready || data.yolo_pt_ready ? 'Backend Online · YOLO Ready' : 'Backend Online · OpenCV Mode';
+          statusText.textContent = data.yolo_dnn_ready || data.yolo_pt_ready ? 'Backend Online // YOLO Ready' : 'Backend Online // OpenCV Mode';
         } catch (err) {
           statusPill.classList.add('is-offline');
           statusText.textContent = 'Backend Disconnected';
@@ -945,7 +980,7 @@
 
         const form = new FormData();
         form.append('file', file);
-        form.append('speed_limit_kmh', document.getElementById('input-speed-limit').value || '65');
+        form.append('speed_limit_kmh', '65');
 
         try {
           const data = await apiFetch('/api/videos/upload', { method: 'POST', body: form });
@@ -1011,9 +1046,9 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              speed_limit_kmh: parseFloat(document.getElementById('input-speed-limit').value) || 65,
-              sensitivity: parseFloat(document.getElementById('input-sensitivity').value) || 1.0,
-              max_frames: parseInt(document.getElementById('input-max-frames').value, 10) || 280,
+              speed_limit_kmh: 65,
+              sensitivity: parseFloat(document.getElementById('input-sensitivity').value) || 1.4,
+              max_frames: parseInt(document.getElementById('input-max-frames').value, 10) || 160,
               auto_cleanup_previous: !!toggleAutoCleanup.checked,
             }),
           });
@@ -1064,7 +1099,8 @@
           videoPlaceholder.style.display = 'none';
         }
         if (s.annotated_video_url) {
-          btnDownloadAnnotated.href = `${API_BASE}${s.annotated_video_url}`;
+          btnDownloadAnnotated.href = `${API_BASE}/api/sessions/${s.session_id}/annotated-video`;
+          btnDownloadAnnotated.setAttribute('download', `saferoute_${s.session_id}_annotated.mp4`);
           btnDownloadAnnotated.style.display = 'inline-flex';
         }
 
@@ -1236,7 +1272,7 @@
 
           const estKmh = Math.round(tr.speed_rel_proxy_kmh / 5) * 5;
           const stateLbl = tr.is_stationary ? 'Parked' : `Est. ~${estKmh} km/h`;
-          const label = `#${tr.track_id} ${tr.class_name} · ${stateLbl}`;
+          const label = `#${tr.track_id} ${tr.class_name} // ${stateLbl}`;
           ctx.font = '10px JetBrains Mono, monospace';
           const tw = ctx.measureText(label).width + 8;
           ctx.fillStyle = col;
@@ -1388,7 +1424,7 @@
                   </div>
                 </div>
                 <div style="font-size:0.74rem; color:var(--text-sec);">
-                  Track: ${a.track_id ? '#' + a.track_id : 'Road ROI'} (${a.object_class || 'N/A'}) · ${(a.confidence * 100).toFixed(0)}%
+                  Track: ${a.track_id ? '#' + a.track_id : 'Road ROI'} (${a.object_class || 'N/A'}) // ${(a.confidence * 100).toFixed(0)}%
                 </div>
                 <div style="font-size:0.78rem; color:var(--text);">${a.evidence}</div>
               `;
@@ -1456,7 +1492,7 @@
           card.innerHTML = `
             <div class="item-top">
               <strong>${item.eventType}</strong>
-              <span class="pill">${item.severity} · ${item.count}x</span>
+              <span class="pill">${item.severity} // ${item.count}x</span>
             </div>
             <div style="font-size:0.84rem; color:var(--text);">${item.action}</div>
             <div style="font-size:0.74rem; color:var(--text-muted);">First observed at ${item.firstTs.toFixed(2)}s</div>
@@ -1505,7 +1541,7 @@
               </div>
             </div>
             <div style="font-size:0.78rem; color:var(--text-sec);">
-              Frame ${ev.frame_index} · Track: ${ev.track_id ? '#' + ev.track_id : 'Road ROI'} (${ev.object_class || 'N/A'}) · Confidence ${(ev.confidence * 100).toFixed(0)}%
+              Frame ${ev.frame_index} // Track: ${ev.track_id ? '#' + ev.track_id : 'Road ROI'} (${ev.object_class || 'N/A'}) // Confidence ${(ev.confidence * 100).toFixed(0)}%
             </div>
             ${thumbHtml}
             <div style="font-size:0.82rem; color:var(--text);">${ev.evidence}</div>
@@ -1541,7 +1577,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ keep_session_id: currentSessionId }),
           });
-          storageStatusText.textContent = `Deleted ${res.deleted_files} previous file(s) · Freed ${res.freed_mb} MB`;
+          storageStatusText.textContent = `Deleted ${res.deleted_files} previous file(s) // Freed ${res.freed_mb} MB`;
         } catch (err) {
           showError(`Cleanup failed: ${err.message}`);
         } finally {
@@ -1549,13 +1585,18 @@
         }
       });
 
-      document.querySelectorAll('.tab-btn').forEach((btn) => {
+      document.querySelectorAll('.mobile-nav-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('is-active'));
+          document.querySelectorAll('.mobile-nav-btn').forEach((b) => b.classList.remove('is-active'));
           btn.classList.add('is-active');
-          const target = btn.dataset.tab;
-          document.getElementById('tab-analysis').classList.toggle('is-hidden', target !== 'analysis');
-          document.getElementById('tab-future-scope').classList.toggle('is-hidden', target !== 'future-scope');
+          const mode = btn.dataset.mnav;
+          const targetEl =
+            mode === 'upload' ? document.getElementById('upload-zone') :
+            mode === 'player' ? document.getElementById('video-stage') :
+            document.getElementById('suggestions-section');
+          if (targetEl) {
+            targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
         });
       });
 

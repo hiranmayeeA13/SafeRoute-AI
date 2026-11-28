@@ -24,12 +24,33 @@ def _draw_annotations(
     frame_idx: int,
     timestamp_sec: float,
     alert_count: int,
+    rain_info: Optional[Dict[str, Any]] = None,
 ) -> np.ndarray:
     annotated = frame.copy()
     h, w = annotated.shape[:2]
 
-    # 1. Road surface hazard boxes
+    # 0. Windshield raindrop markers & condition badge
+    if rain_info:
+        for rx1, ry1, rx2, ry2 in rain_info.get("droplet_boxes", []):
+            cv2.rectangle(annotated, (rx1, ry1), (rx2, ry2), (235, 221, 150), 1)
+        wx = rain_info.get("condition", "Clear")
+        if wx != "Clear":
+            cv2.rectangle(annotated, (10, 42), (215, 64), (14, 17, 20), -1)
+            cv2.putText(
+                annotated,
+                f"WINDSHIELD: {wx.upper()}",
+                (16, 58),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.45,
+                (235, 221, 150),
+                1,
+                cv2.LINE_AA,
+            )
+
+    # 1. Road surface hazard boxes (high confidence only)
     for anom in road_anomalies:
+        if anom.confidence < 0.65:
+            continue
         ax1, ay1, ax2, ay2 = anom.bbox
         cv2.rectangle(annotated, (ax1, ay1), (ax2, ay2), (0, 140, 255), 2)
         cv2.putText(
@@ -85,7 +106,7 @@ def _draw_annotations(
     cv2.rectangle(overlay, (0, 0), (w, 34), (14, 17, 20), -1)
     cv2.addWeighted(overlay, 0.78, annotated, 0.22, 0, annotated)
     hud = (
-        f"SiFRA // SafeRoute AI  |  t={timestamp_sec:05.2f}s (F{frame_idx})  |  "
+        f"SiFRA · SafeRoute AI  |  t={timestamp_sec:05.2f}s (F{frame_idx})  |  "
         f"Tracked: {len(active_tracks)}  |  Alerts: {alert_count}"
     )
     cv2.putText(annotated, hud, (10, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (236, 239, 242), 1, cv2.LINE_AA)
@@ -224,6 +245,7 @@ def process_traffic_video(
                 raw_frame_idx,
                 timestamp_sec,
                 len(alert_aggregator.alerts),
+                rain_info=rain_info,
             )
 
             # Save evidence snapshots only for newly accepted (non-cooldown) alerts

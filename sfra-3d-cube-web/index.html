@@ -48,19 +48,19 @@
       margin: 0;
       padding: 0;
       width: 100%;
-      height: 100%;
-      overflow: hidden;
+      min-height: 100%;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scroll-behavior: smooth;
       background: var(--bg);
       color: var(--text-primary);
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       -webkit-font-smoothing: antialiased;
-      user-select: none;
-      touch-action: none;
     }
 
     .sticky-viewport {
       position: relative;
-      height: 100dvh;
+      min-height: 100dvh;
       width: 100%;
       display: grid;
       grid-template-rows: auto 1fr auto;
@@ -345,6 +345,7 @@
     .cube-stage {
       position: relative;
       height: min(62vh, 520px);
+      touch-action: none;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -866,6 +867,90 @@
         align-items: flex-start;
       }
     }
+
+    .scroll-down-arrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: rgba(21, 25, 30, 0.85);
+      color: var(--text-secondary);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.72rem;
+      cursor: pointer;
+      text-decoration: none;
+      transition: color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+    }
+
+    .scroll-down-arrow:hover {
+      color: var(--text-primary);
+      border-color: var(--cta-green);
+      transform: translateY(2px);
+    }
+
+    .below-sections {
+      position: relative;
+      z-index: 2;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 40px clamp(20px, 4.5vw, 68px) 72px;
+      display: grid;
+      gap: 36px;
+      border-top: 1px solid var(--border);
+    }
+
+    .below-block {
+      display: grid;
+      gap: 16px;
+    }
+
+    .below-block h2 {
+      margin: 0;
+      font-family: "Space Grotesk", sans-serif;
+      font-size: clamp(1.35rem, 2.4vw, 1.8rem);
+    }
+
+    .below-lead {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      line-height: 1.6;
+      max-width: 78ch;
+    }
+
+    .below-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+    }
+
+    .below-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .below-card.is-future {
+      border-top: 3px solid var(--face-route);
+    }
+
+    .below-card strong {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+    }
+
+    .below-card p {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
@@ -885,9 +970,10 @@
         </a>
 
         <nav class="nav-links" aria-label="Primary navigation">
-          <button type="button" class="nav-link" data-drawer="about">About the App</button>
-          <button type="button" class="nav-link" data-drawer="why">Why This App</button>
-          <button type="button" class="nav-link" data-drawer="who">Who Needs It?</button>
+          <button type="button" class="nav-link" data-scroll-target="about-app">About the App</button>
+          <button type="button" class="nav-link" data-scroll-target="why-app">Why This App</button>
+          <button type="button" class="nav-link" data-scroll-target="who-needs">Who Needs It?</button>
+          <button type="button" class="nav-link" data-scroll-target="future-scope">Future Scope</button>
         </nav>
 
         <div class="topbar-actions">
@@ -922,7 +1008,7 @@
       <!-- Left Column: Dynamic Editorial Content -->
       <section class="editorial-pane" id="editorial-pane" aria-live="polite">
         <div class="eyebrow-row">
-          <span class="eyebrow" id="editorial-eyebrow">00 // SAFEROUTE AI</span>
+          <span class="eyebrow" id="editorial-eyebrow">00 · SAFEROUTE AI</span>
         </div>
 
         <div class="headline-wrap">
@@ -934,7 +1020,7 @@
         </p>
 
         <p class="body-copy" id="editorial-body">
-          Turn any traffic camera clip into clear safety alerts, driving tips, and a simple 0–100 score. Scroll or drag the cube to explore the 6 safety categories, or click Explore Demo to analyze a video.
+          Turn any dash camera clip into clear safety alerts, driving tips, and a simple 0–100 score. Scroll or drag the cube to explore the 6 safety categories, or click Explore Demo to analyze a video.
         </p>
 
         <div class="cta-row">
@@ -1188,6 +1274,10 @@
           <div class="progress-fill" id="progress-fill"></div>
         </div>
         <div class="footer-row">
+          <a href="#below-sections" class="scroll-down-arrow" id="scroll-down-btn">
+            <span>About &amp; Future Scope</span>
+            <span aria-hidden="true">↓</span>
+          </a>
           <div class="footer-right">
             <label class="sensitivity-control" for="sensitivity">
               <span>Sensitivity</span>
@@ -1199,16 +1289,111 @@
     </footer>
   </div>
 
+  <!-- Simplified Below-the-Fold Sections (About, Why, Who Needs It, Future Scope) -->
+  <main class="below-sections" id="below-sections">
+    <section class="below-block" id="about-app">
+      <span class="eyebrow">ABOUT THE APP</span>
+      <h2>What is SiFRA (SafeRoute AI)?</h2>
+      <p class="below-lead">
+        SiFRA is an easy-to-use dashcam video analyzer. Upload any road clip and the AI tracks vehicles, pedestrians, animals, and windshield rain, then summarizes what happened in plain English.
+      </p>
+      <div class="below-cards">
+        <article class="below-card">
+          <strong>1. Upload Any Road Video</strong>
+          <p>Supports MP4, AVI, MOV, MKV, and WebM clips, plus a built-in sample dashcam video to test right away.</p>
+        </article>
+        <article class="below-card">
+          <strong>2. Automatic Detection &amp; Tracking</strong>
+          <p>Pretrained computer vision spots cars, buses, motorcycles, pedestrians, animals, and rain on the windshield.</p>
+        </article>
+        <article class="below-card">
+          <strong>3. Clear Alerts &amp; 0–100 Score</strong>
+          <p>Generates timestamped alerts, driver suggestions, collision snapshots, and downloadable JSON/Markdown/CSV reports.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="below-block" id="why-app">
+      <span class="eyebrow">WHY THIS APP</span>
+      <h2>Why SafeRoute AI Matters</h2>
+      <p class="below-lead">
+        Most dashcams only record passively until after a crash. SiFRA turns raw road video into clear, proactive safety insights.
+      </p>
+      <div class="below-cards">
+        <article class="below-card">
+          <strong>Catch Risks Early</strong>
+          <p>Flags sudden braking, collision convergence, swerving, and pedestrian or animal hazards before they escalate.</p>
+        </article>
+        <article class="below-card">
+          <strong>Actionable Driver Suggestions</strong>
+          <p>Every alert comes with plain-language advice explaining what the driver should do next.</p>
+        </article>
+        <article class="below-card">
+          <strong>Transparent &amp; Verifiable</strong>
+          <p>Shows exact video timestamps, captured evidence frames, and the formula behind every safety score.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="below-block" id="who-needs">
+      <span class="eyebrow">WHO NEEDS IT?</span>
+      <h2>Who Benefits from SiFRA?</h2>
+      <p class="below-lead">
+        Built so everyday drivers, instructors, and fleet teams can review dashcam footage without technical expertise.
+      </p>
+      <div class="below-cards">
+        <article class="below-card">
+          <strong>Everyday Drivers</strong>
+          <p>Review commute clips for blind-spot close calls, sudden braking habits, and a 0–100 driving score.</p>
+        </article>
+        <article class="below-card">
+          <strong>Fleet &amp; Logistics Teams</strong>
+          <p>Jump straight to critical timestamps in long dashcam clips to coach drivers and lower accident risk.</p>
+        </article>
+        <article class="below-card">
+          <strong>Driving Schools</strong>
+          <p>Use objective, timestamped video evidence and clear suggestions during student debriefs.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="below-block" id="future-scope">
+      <span class="eyebrow">FUTURE SCOPE</span>
+      <h2>Where SafeRoute AI Goes Next</h2>
+      <p class="below-lead">
+        Simple, high-impact upgrades planned to connect dashcam vision with real-world GPS and map context.
+      </p>
+      <div class="below-cards">
+        <article class="below-card is-future">
+          <strong>GPS + Google Maps Speed Limits</strong>
+          <p>Use dashcam GPS and Google Maps Roads API to automatically fetch the posted speed limit for every road segment.</p>
+        </article>
+        <article class="below-card is-future">
+          <strong>Calibrated True Speed &amp; Wet Braking</strong>
+          <p>Combine GPS speed with camera calibration for real km/h readings and wet-road stopping-distance alerts.</p>
+        </article>
+        <article class="below-card is-future">
+          <strong>Live Traffic &amp; Hazard Map</strong>
+          <p>Layer Google Maps traffic and weather data to warn drivers ahead of heavy rain, congestion, or road hazards.</p>
+        </article>
+        <article class="below-card is-future">
+          <strong>Cloud AI Snapshot Check</strong>
+          <p>Optionally verify flagged critical frames in the cloud to read traffic-light colors and road signs.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
   <!-- Category Details Modal -->
   <div class="modal-backdrop hidden" id="demo-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-card">
       <div class="modal-head">
-        <span class="eyebrow" id="modal-eyebrow">01 // OVERVIEW</span>
+        <span class="eyebrow" id="modal-eyebrow">01 · OVERVIEW</span>
         <button type="button" class="modal-close" id="close-demo-btn" aria-label="Close modal">✕</button>
       </div>
       <h2 id="modal-title">SiFRA — SafeRoute AI</h2>
       <p class="modal-desc" id="modal-desc">
-        Upload any traffic camera video to spot unsafe driving, road hazards, and collision risks in plain language.
+        Upload any dash camera video to spot unsafe driving, road hazards, and collision risks in plain language.
       </p>
       <div class="modal-stats" id="modal-category-boxes">
         <div class="stat-box">
@@ -1227,27 +1412,7 @@
     </div>
   </div>
 
-  <!-- Info Drawer (About the App / Why This App / Who Needs It?) -->
-  <div class="drawer-backdrop hidden" id="info-drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
-    <aside class="side-drawer">
-      <div class="modal-head">
-        <div class="drawer-tabs" role="tablist" aria-label="App information">
-          <button type="button" class="drawer-tab" data-drawer-tab="about">About the App</button>
-          <button type="button" class="drawer-tab" data-drawer-tab="why">Why This App</button>
-          <button type="button" class="drawer-tab" data-drawer-tab="who">Who Needs It?</button>
-        </div>
-        <button type="button" class="modal-close" id="close-drawer-btn" aria-label="Close drawer">✕</button>
-      </div>
-      <span class="eyebrow" id="drawer-eyebrow">ABOUT THE APP</span>
-      <h2 class="drawer-title" id="drawer-title">What is SiFRA (SafeRoute AI)?</h2>
-      <p class="drawer-summary" id="drawer-summary"></p>
-      <ul class="drawer-points" id="drawer-points"></ul>
-      <div class="drawer-actions">
-        <button type="button" class="primary-cta" id="drawer-open-demo-btn">Try Video Analysis →</button>
-        <button type="button" class="reset-drag-btn" id="drawer-close-action">Back to Cube</button>
-      </div>
-    </aside>
-  </div>
+  <!-- Category Details Modal -->
 
   <script>
     (() => {
@@ -1376,13 +1541,13 @@
           targetQuat: quatFromEulerDeg(0, 0, 0),
           accent: '#d8f98a',
           glow: 'rgba(216, 249, 138, 0.12)',
-          eyebrow: '01 // OVERVIEW',
+          eyebrow: '01 · OVERVIEW',
           headline: 'See every road risk in one place.',
           subheadline: 'Simple AI safety analysis from any traffic video.',
-          body: 'Upload a traffic camera clip and SiFRA automatically tracks vehicles and pedestrians, spots risky driving, and gives you clear feedback anyone can read.',
+          body: 'Upload a dash camera clip and SiFRA automatically tracks vehicles and pedestrians, spots risky driving, and gives you clear feedback anyone can read.',
           cta: 'Explore Core Model',
           modalTitle: 'SiFRA — Complete Video Safety Overview',
-          modalDesc: 'SiFRA turns raw traffic camera footage into an easy-to-understand safety review in three steps: detect road users, track how they move, and highlight risks with simple advice.',
+          modalDesc: 'SiFRA turns raw dash camera footage into an easy-to-understand safety review in three steps: detect road users, track how they move, and highlight risks with simple advice.',
           checks: 'Cars, buses, trucks, motorcycles, bicycles, pedestrians, and roadway hazards across the entire clip.',
           outputs: 'Video playback with clear detection boxes, timestamped alerts, corrective tips, and a 0–100 safety score.',
         },
@@ -1393,7 +1558,7 @@
           targetQuat: quatFromEulerDeg(0, -90, 0),
           accent: '#a38cea',
           glow: 'rgba(163, 140, 234, 0.12)',
-          eyebrow: '02 // BEHAVIOUR',
+          eyebrow: '02 · BEHAVIOUR',
           headline: 'Catch rash driving before it causes harm.',
           subheadline: 'Spotting speeding, swerving, and reckless turns.',
           body: 'By watching how each vehicle moves over multiple frames, SiFRA separates real aggressive manoeuvres from normal traffic flow.',
@@ -1410,7 +1575,7 @@
           targetQuat: quatFromEulerDeg(0, 180, 0),
           accent: '#96ddeb',
           glow: 'rgba(150, 221, 235, 0.12)',
-          eyebrow: '03 // PROXIMITY',
+          eyebrow: '03 · PROXIMITY',
           headline: 'Spot near-misses and tailgating early.',
           subheadline: 'Measure safe spacing between vehicles and people.',
           body: 'SiFRA checks when vehicles follow too closely or approach each other or pedestrians on a converging path.',
@@ -1427,7 +1592,7 @@
           targetQuat: quatFromEulerDeg(0, 90, 0),
           accent: '#f5bd93',
           glow: 'rgba(245, 189, 147, 0.12)',
-          eyebrow: '04 // ROADWAY',
+          eyebrow: '04 · ROADWAY',
           headline: 'Detect potholes, stops, and pedestrians.',
           subheadline: 'Keep every driver aware of what lies ahead.',
           body: 'Flags pedestrians entering active lanes, vehicles stopped in unsafe spots, and damaged road surfaces or obstructions.',
@@ -1444,7 +1609,7 @@
           targetQuat: quatFromEulerDeg(-90, 0, 0),
           accent: '#e8ecd7',
           glow: 'rgba(232, 236, 215, 0.11)',
-          eyebrow: '05 // GUIDANCE',
+          eyebrow: '05 · GUIDANCE',
           headline: 'A clear 0–100 score anyone can read.',
           subheadline: 'Transparent scoring with practical driving feedback.',
           body: 'Every clip receives an explainable safety grade based on the number, severity, and type of events observed—plus downloadable reports.',
@@ -1461,7 +1626,7 @@
           targetQuat: quatFromEulerDeg(90, 0, 0),
           accent: '#8ba9f5',
           glow: 'rgba(139, 169, 245, 0.12)',
-          eyebrow: '06 // REPORTING',
+          eyebrow: '06 · REPORTING',
           headline: 'Review evidence and simulate violation reports.',
           subheadline: 'Human-reviewed incident logs with captured snapshots.',
           body: 'Flagged violations automatically save an evidence frame so reviewers can approve, reject, and test a simulated penalty workflow.',
@@ -1476,10 +1641,10 @@
       const HERO_QUAT = quatFromEulerDeg(-18, 28, 0);
 
       const INTRO_COPY = {
-        eyebrow: '00 // SAFEROUTE AI',
+        eyebrow: '00 · SAFEROUTE AI',
         headline: 'SiFRA',
         subheadline: 'SafeRoute AI — Understand road safety from any video.',
-        body: 'Turn any traffic camera clip into clear safety alerts, driving tips, and a simple 0–100 score. Scroll or drag the cube to explore the 6 safety categories, or click Explore Demo to analyze a video.',
+        body: 'Turn any dash camera clip into clear safety alerts, driving tips, and a simple 0–100 score. Scroll or drag the cube to explore the 6 safety categories, or click Explore Demo to analyze a video.',
         cta: 'Explore Core Model',
         accent: '#d8f98a',
         glow: 'rgba(216, 249, 138, 0.12)',
@@ -1489,7 +1654,7 @@
         about: {
           eyebrow: 'ABOUT THE APP',
           title: 'What is SiFRA (SafeRoute AI)?',
-          summary: 'SiFRA is an easy-to-use road safety video analyzer. Upload any traffic camera video and the AI automatically tracks vehicles and pedestrians, flags unsafe driving, and summarizes what happened in plain English.',
+          summary: 'SiFRA is an easy-to-use road safety video analyzer. Upload any dash camera video and the AI automatically tracks vehicles and pedestrians, flags unsafe driving, and summarizes what happened in plain English.',
           points: [
             { title: '1. Upload Any Road Video', text: 'Supports MP4, AVI, MOV, MKV, and WebM traffic clips, plus a built-in sample video if you want to test immediately.' },
             { title: '2. Automatic Detection & Tracking', text: 'Pretrained computer vision spots cars, buses, motorcycles, pedestrians, and road hazards across frames.' },
@@ -1675,38 +1840,11 @@
         card.addEventListener('click', () => focusFace(card.dataset.face));
       });
 
-      function openDrawer(tabKey = 'about') {
-        const info = DRAWER_CONTENT[tabKey] || DRAWER_CONTENT.about;
-        drawerEyebrowEl.textContent = info.eyebrow;
-        drawerTitleEl.textContent = info.title;
-        drawerSummaryEl.textContent = info.summary;
-        drawerPointsEl.innerHTML = info.points
-          .map((pt) => `<li><strong>${pt.title}</strong>${pt.text}</li>`)
-          .join('');
-        drawerTabs.forEach((btn) => {
-          btn.classList.toggle('is-active', btn.dataset.drawerTab === tabKey);
+      document.querySelectorAll('.nav-link[data-scroll-target]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const el = document.getElementById(btn.dataset.scrollTarget);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
-        infoDrawerBackdropEl.classList.remove('hidden');
-      }
-
-      function closeDrawer() {
-        infoDrawerBackdropEl.classList.add('hidden');
-      }
-
-      document.querySelectorAll('.nav-link[data-drawer]').forEach((btn) => {
-        btn.addEventListener('click', () => openDrawer(btn.dataset.drawer));
-      });
-      drawerTabs.forEach((btn) => {
-        btn.addEventListener('click', () => openDrawer(btn.dataset.drawerTab));
-      });
-      document.getElementById('close-drawer-btn').addEventListener('click', closeDrawer);
-      document.getElementById('drawer-close-action').addEventListener('click', closeDrawer);
-      document.getElementById('drawer-open-demo-btn').addEventListener('click', () => {
-        closeDrawer();
-        enterSafeRouteDemo();
-      });
-      infoDrawerBackdropEl.addEventListener('click', (e) => {
-        if (e.target === infoDrawerBackdropEl) closeDrawer();
       });
 
       function openCategoryModal() {
@@ -1816,7 +1954,7 @@
         presetCooldown = 0.28;
       }
 
-      window.addEventListener(
+      stageEl.addEventListener(
         'wheel',
         (event) => {
           if (!demoModalEl.classList.contains('hidden')) return;
