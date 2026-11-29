@@ -142,3 +142,22 @@ def test_windshield_raindrop_detection_distinguishes_clear_vs_rainy():
         cv2.circle(night_frame, (150 + col * 60, 120 + (col % 3) * 40), 4, (250, 250, 255), -1)
     night_res = detector.detect_windshield_raindrops(night_frame)
     assert night_res["condition"] == "Clear"
+
+
+def test_rider_on_scooter_does_not_self_collide_with_own_scooter():
+    tracker = MultiObjectTracker(fps=12.0, frame_width=854, frame_height=480)
+    collision = CollisionRiskAnalyzer(sensitivity=1.4)
+
+    signals = []
+    # Person sitting on top of a moving motorcycle/scooter (overlapping bounding boxes)
+    for i in range(6):
+        cx = 200 + i * 24
+        dets = [
+            Detection("motorcycle", 0.88, (cx - 25, 260, cx + 25, 330), "vehicle", "opencv_dnn"),
+            Detection("person", 0.85, (cx - 16, 225, cx + 16, 295), "vru", "opencv_dnn"),
+        ]
+        t_sec = i / 12.0
+        tracks = tracker.update(dets, frame_idx=i, timestamp_sec=t_sec)
+        signals.extend(collision.analyze(tracks, dets, i, t_sec, 854, 480))
+
+    assert not any(s.event_type == "Pedestrian Hazard" for s in signals)

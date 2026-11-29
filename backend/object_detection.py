@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -152,8 +153,18 @@ class RoadObjectDetector:
                         )
         elif self.dnn_net is not None:
             rain_preview = self.detect_windshield_raindrops(frame)
-            eff_conf = min(conf, 0.30) if rain_preview["condition"] != "Clear" else conf
-            yolo_dets = self._detect_dnn(frame, eff_conf)
+            gray_luma = float(np.mean(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)))
+            is_night_frame = gray_luma < 65.0
+            infer_frame = frame
+            if is_night_frame:
+                lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+                l_ch, a_ch, b_ch = cv2.split(lab)
+                clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
+                l_eq = clahe.apply(l_ch)
+                infer_frame = cv2.cvtColor(cv2.merge((l_eq, a_ch, b_ch)), cv2.COLOR_LAB2BGR)
+
+            eff_conf = min(conf, 0.30) if (rain_preview["condition"] != "Clear" or is_night_frame) else conf
+            yolo_dets = self._detect_dnn(infer_frame, eff_conf)
             detections.extend(yolo_dets)
             yolo_vehicles = sum(1 for d in yolo_dets if d.category in {"vehicle", "vru"})
             if yolo_vehicles == 0:
@@ -161,7 +172,7 @@ class RoadObjectDetector:
             else:
                 self._zero_yolo_streak = 0
             # Only augment with MOG2 on synthetic uniform-background clips (never when raindrops or rich real-world texture exist)
-            if self._zero_yolo_streak >= 6 and rain_preview["raindrop_count"] == 0:
+            if self._zero_yolo_streak >= 6 and rain_preview["raindrop_count"] == 0 and not is_night_frame:
                 gray_chk = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                 bg_texture = float(cv2.Laplacian(gray_chk, cv2.CV_64F).var())
                 if bg_texture < 120.0:
@@ -175,7 +186,8 @@ class RoadObjectDetector:
 
     def _detect_dnn(self, frame: np.ndarray, conf: float) -> List[Detection]:
         h, w = frame.shape[:2]
-        blob = cv2.dnn.blobFromImage(frame, 1 / 255.0, (416, 416), swapRB=True, crop=False)
+        dnn_size = (320, 320) if os.getenv("RENDER") else (384, 384)
+        blob = cv2.dnn.blobFromImage(frame, 1 / 255.0, dnn_size, swapRB=True, crop=False)
         self.dnn_net.setInput(blob)
         outputs = self.dnn_net.forward(self.dnn_output_layers)
 
@@ -416,12 +428,12 @@ class RoadObjectDetector:
                 if patch.size > 0 and float(cv2.Laplacian(patch, cv2.CV_64F).var()) >= 350.0:
                     continue
 
-            # Reject night-time streetlights / headlights / taillights (saturated bright pinpoints without dark refractive rim)
+            # Reject night-time streetlights / headlights / taillights (bright pinpoints without dark refractive rim)
             if is_night:
                 blob_gray = gray[ry:ry + rh, rx:rx + rw]
                 blob_top = float(np.mean(tophat[ry:ry + rh, rx:rx + rw])) if tophat[ry:ry + rh, rx:rx + rw].size else 0.0
                 blob_blk = float(np.mean(blackhat[ry:ry + rh, rx:rx + rw])) if blackhat[ry:ry + rh, rx:rx + rw].size else 0.0
-                if blob_gray.size > 0 and float(np.max(blob_gray)) > 215.0 and blob_blk < blob_top * 0.35:
+                if blob_gray.size > 0 and float(np.max(blob_gray)) > 175.0 and blob_blk < blob_top * 0.45:
                     continue
 
             gx, gy = x1 + rx + rw * 0.5, y1 + ry + rh * 0.5
@@ -434,8 +446,8 @@ class RoadObjectDetector:
             droplet_boxes.append((x1 + rx, y1 + ry, x1 + rx + rw, y1 + ry + rh))
 
         droplet_count = len(droplet_boxes)
-        light_thresh = 8 if is_night else 4
-        heavy_thresh = 16 if is_night else 10
+        light_thresh = 10 if is_night else 4
+        heavy_thresh = 20 if is_night else 10
         if droplet_count >= heavy_thresh:
             condition = "Heavy Rain"
             conf = min(0.94, 0.68 + droplet_count * 0.01)

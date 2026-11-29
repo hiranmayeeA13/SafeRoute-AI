@@ -736,7 +736,7 @@
           </label>
           <label class="field">
             <span>Frames to Scan</span>
-            <input type="number" id="input-max-frames" value="160" min="30" max="1200" step="20" />
+            <input type="number" id="input-max-frames" value="90" min="30" max="1200" step="15" />
           </label>
         </div>
 
@@ -1052,7 +1052,7 @@
             body: JSON.stringify({
               speed_limit_kmh: 65,
               sensitivity: parseFloat(document.getElementById('input-sensitivity').value) || 1.4,
-              max_frames: parseInt(document.getElementById('input-max-frames').value, 10) || 160,
+              max_frames: parseInt(document.getElementById('input-max-frames').value, 10) || 90,
               auto_cleanup_previous: !!toggleAutoCleanup.checked,
             }),
           });

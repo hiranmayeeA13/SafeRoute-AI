@@ -27,25 +27,40 @@ def _draw_annotations(
     timestamp_sec: float,
     alert_count: int,
     rain_info: Optional[Dict[str, Any]] = None,
+    infer_size: Optional[Tuple[int, int]] = None,
 ) -> np.ndarray:
     annotated = frame.copy()
     h, w = annotated.shape[:2]
+    iw, ih = infer_size if infer_size else (w, h)
+    sx = w / max(1, iw)
+    sy = h / max(1, ih)
+    ui_scale = max(1.0, w / 640.0)
+    f_sm = round(0.45 * ui_scale, 2)
+    f_hud = round(0.48 * ui_scale, 2)
+    thick = max(1, int(round(ui_scale)))
 
     # 0. Windshield raindrop markers & condition badge
     if rain_info:
         for rx1, ry1, rx2, ry2 in rain_info.get("droplet_boxes", []):
-            cv2.rectangle(annotated, (rx1, ry1), (rx2, ry2), (235, 221, 150), 1)
+            cv2.rectangle(
+                annotated,
+                (int(rx1 * sx), int(ry1 * sy)),
+                (int(rx2 * sx), int(ry2 * sy)),
+                (235, 221, 150),
+                thick,
+            )
         wx = rain_info.get("condition", "Clear")
         if wx != "Clear":
-            cv2.rectangle(annotated, (10, 42), (215, 64), (14, 17, 20), -1)
+            by_top = int(42 * ui_scale)
+            cv2.rectangle(annotated, (10, by_top), (int(220 * ui_scale), by_top + int(24 * ui_scale)), (14, 17, 20), -1)
             cv2.putText(
                 annotated,
                 f"WINDSHIELD: {wx.upper()}",
-                (16, 58),
+                (16, by_top + int(17 * ui_scale)),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.45,
+                f_sm,
                 (235, 221, 150),
-                1,
+                thick,
                 cv2.LINE_AA,
             )
 
@@ -54,21 +69,23 @@ def _draw_annotations(
         if anom.confidence < 0.65:
             continue
         ax1, ay1, ax2, ay2 = anom.bbox
-        cv2.rectangle(annotated, (ax1, ay1), (ax2, ay2), (0, 140, 255), 2)
+        ax1, ay1, ax2, ay2 = int(ax1 * sx), int(ay1 * sy), int(ax2 * sx), int(ay2 * sy)
+        cv2.rectangle(annotated, (ax1, ay1), (ax2, ay2), (0, 140, 255), thick + 1)
         cv2.putText(
             annotated,
             f"ROAD HAZARD ({anom.confidence:.2f})",
-            (ax1, max(16, ay1 - 6)),
+            (ax1, max(int(18 * ui_scale), ay1 - 6)),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.46,
+            f_sm,
             (0, 165, 255),
-            1,
+            thick,
             cv2.LINE_AA,
         )
 
     # 2. Tracked road users & trajectories
     for track in active_tracks:
-        x1, y1, x2, y2 = track.bbox
+        bx1, by1, bx2, by2 = track.bbox
+        x1, y1, x2, y2 = int(bx1 * sx), int(by1 * sy), int(bx2 * sx), int(by2 * sy)
         is_flagged = len(track.active_flags) > 0
         if is_flagged:
             color = (60, 60, 240)  # Red BGR
@@ -79,39 +96,40 @@ def _draw_annotations(
 
         # Trajectory trail (only for flagged or actively moving road users)
         if (is_flagged or (not track.is_stationary and track.speed_rel_proxy_kmh > 12.0)) and len(track.history) >= 3:
-            pts = np.array([(int(pt[2]), int(pt[3])) for pt in track.history[-8:]], dtype=np.int32)
-            cv2.polylines(annotated, [pts], False, color, 1, cv2.LINE_AA)
+            pts = np.array([(int(pt[2] * sx), int(pt[3] * sy)) for pt in track.history[-8:]], dtype=np.int32)
+            cv2.polylines(annotated, [pts], False, color, thick, cv2.LINE_AA)
 
-        cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 1 if not is_flagged else 2)
+        cv2.rectangle(annotated, (x1, y1), (x2, y2), color, thick if not is_flagged else thick + 1)
         est_kmh = int(round(track.speed_rel_proxy_kmh / 5.0) * 5)
         state_lbl = "Stationary" if track.is_stationary else f"Est. ~{est_kmh} km/h"
         label = f"#{track.track_id} {track.class_name} | {state_lbl}"
-        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
-        cv2.rectangle(annotated, (x1, max(0, y1 - th - 8)), (x1 + tw + 8, y1), color, -1)
-        cv2.putText(annotated, label, (x1 + 4, max(12, y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (15, 18, 22), 1, cv2.LINE_AA)
+        (tw, th_txt), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, f_sm, thick)
+        cv2.rectangle(annotated, (x1, max(0, y1 - th_txt - int(8 * ui_scale))), (x1 + tw + int(8 * ui_scale), y1), color, -1)
+        cv2.putText(annotated, label, (x1 + 4, max(int(14 * ui_scale), y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, f_sm, (15, 18, 22), thick, cv2.LINE_AA)
 
         if is_flagged:
             flag_txt = " | ".join(dict.fromkeys(track.active_flags))
             cv2.putText(
                 annotated,
                 flag_txt[:42],
-                (x1, min(h - 8, y2 + 16)),
+                (x1, min(h - 8, y2 + int(16 * ui_scale))),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.45,
+                f_sm,
                 (80, 80, 255),
-                1,
+                thick,
                 cv2.LINE_AA,
             )
 
     # 3. Top telemetry HUD strip
+    hud_h = int(34 * ui_scale)
     overlay = annotated.copy()
-    cv2.rectangle(overlay, (0, 0), (w, 34), (14, 17, 20), -1)
+    cv2.rectangle(overlay, (0, 0), (w, hud_h), (14, 17, 20), -1)
     cv2.addWeighted(overlay, 0.78, annotated, 0.22, 0, annotated)
     hud = (
         f"SiFRA | SafeRoute AI  |  t={timestamp_sec:05.2f}s (F{frame_idx})  |  "
         f"Tracked: {len(active_tracks)}  |  Alerts: {alert_count}"
     )
-    cv2.putText(annotated, hud, (10, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (236, 239, 242), 1, cv2.LINE_AA)
+    cv2.putText(annotated, hud, (10, int(22 * ui_scale)), cv2.FONT_HERSHEY_SIMPLEX, f_hud, (236, 239, 242), thick, cv2.LINE_AA)
     return annotated
 
 
@@ -149,8 +167,8 @@ def process_traffic_video(
     raw_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 720)
     raw_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 480)
 
-    # Scale wide videos to max 640px width on low-memory hosts (or 854px locally)
-    max_w = 640 if os.getenv("RENDER") else 854
+    # Scale wide videos to max 512px width on Render (512MB RAM) or 640px locally for 2x faster CPU inference
+    max_w = 512 if os.getenv("RENDER") else 640
     target_w = min(max_w, max(320, raw_w))
     scale = target_w / max(1, raw_w)
     target_h = int(round(raw_h * scale))
@@ -167,12 +185,21 @@ def process_traffic_video(
     collision_analyzer = CollisionRiskAnalyzer(sensitivity=sensitivity)
     alert_aggregator = SafetyAlertAggregator(cooldown_sec=6.0)
 
+    # Output resolution: crisp 1280px locally (or 512px on Render 512MB tier)
+    if os.getenv("RENDER"):
+        out_w, out_h = target_w, target_h
+    else:
+        out_w = min(1280, max(target_w, raw_w))
+        out_h = int(round(raw_h * (out_w / max(1, raw_w))))
+        if out_h % 2 == 1:
+            out_h += 1
+
     annotated_name = f"{session_id}_annotated.mp4"
     annotated_path = outputs_dir / annotated_name
     writer = None
     for fourcc_code in ("mp4v", "avc1"):
         fourcc = cv2.VideoWriter_fourcc(*fourcc_code)
-        cand = cv2.VideoWriter(str(annotated_path), fourcc, effective_fps, (target_w, target_h))
+        cand = cv2.VideoWriter(str(annotated_path), fourcc, effective_fps, (out_w, out_h))
         if cand.isOpened():
             writer = cand
             break
@@ -242,14 +269,19 @@ def process_traffic_video(
             all_signals: List[BehaviorSignal] = behavior_signals + collision_signals + rain_signals
 
             road_anomalies = [d for d in detections if d.category == "road_anomaly"]
+            out_base = (
+                frame if (raw_w == out_w and raw_h == out_h)
+                else (resized if (target_w == out_w and target_h == out_h) else cv2.resize(frame, (out_w, out_h)))
+            )
             annotated_frame = _draw_annotations(
-                resized,
+                out_base,
                 active_tracks,
                 road_anomalies,
                 raw_frame_idx,
                 timestamp_sec,
                 len(alert_aggregator.alerts),
                 rain_info=rain_info,
+                infer_size=(target_w, target_h),
             )
 
             # Save evidence snapshots only for newly accepted (non-cooldown) alerts

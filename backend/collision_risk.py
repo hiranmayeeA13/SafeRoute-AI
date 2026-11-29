@@ -64,18 +64,39 @@ class CollisionRiskAnalyzer:
                 if self._road_anomaly_hits[cell] == 0:
                     del self._road_anomaly_hits[cell]
 
-        # 2. Vulnerable Road User (Pedestrian / Cyclist) Proximity
-        vrus = [t for t in active_tracks if t.category == "vru" and len(t.history) >= 4]
+        # 2. Vulnerable Road User (Pedestrian / Cyclist / Scooter-Motorcycle Rider / Animal) Proximity
+        vrus = [t for t in active_tracks if (t.category == "vru" or t.class_name == "motorcycle") and len(t.history) >= 4]
         vehicles = [t for t in active_tracks if t.category == "vehicle"]
+
+        def _is_rider_pair(person_tr: TrackState, bike_tr: TrackState) -> bool:
+            if person_tr.class_name != "person" or bike_tr.class_name not in {"bicycle", "motorcycle"}:
+                return False
+            px1, py1, px2, py2 = person_tr.bbox
+            bx1, by1, bx2, by2 = bike_tr.bbox
+            ix1, iy1 = max(px1, bx1), max(py1, by1)
+            ix2, iy2 = min(px2, bx2), min(py2, by2)
+            if ix2 > ix1 and iy2 > iy1:
+                inter = float((ix2 - ix1) * (iy2 - iy1))
+                min_area = float(max(1, min((px2 - px1) * (py2 - py1), (bx2 - bx1) * (by2 - by1))))
+                if inter / min_area >= 0.12:
+                    return True
+            pcx, pcy = person_tr.centroid
+            return bx1 <= pcx <= bx2 and (by1 - (by2 - by1) * 0.45) <= pcy <= by2
 
         for vru in vrus:
             vcx, vcy = vru.centroid
+            if any(_is_rider_pair(vru, veh) for veh in vehicles):
+                continue
             closest_dist = float("inf")
             closest_veh = None
             closing_speed = 0.0
 
             for veh in vehicles:
-                if veh.is_stationary or len(veh.history) < 4 or veh.speed_px_s < 16.0:
+                if veh.track_id == vru.track_id or veh.is_stationary or len(veh.history) < 4 or veh.speed_px_s < 16.0:
+                    continue
+                if _is_rider_pair(vru, veh):
+                    continue
+                if vru.class_name == "motorcycle" and veh.class_name == "motorcycle":
                     continue
                 dx = vcx - veh.centroid[0]
                 dy = vcy - veh.centroid[1]
@@ -120,8 +141,8 @@ class CollisionRiskAnalyzer:
                             },
                         )
                     )
-            else:
-                # Forward-facing dashcam ego-corridor pedestrian check (looming or crossing in ego lane)
+            elif vru.category == "vru":
+                # Forward-facing dashcam ego-corridor pedestrian/cyclist/animal check (looming or crossing in ego lane)
                 in_ego_corridor = (0.24 * frame_width) < vcx < (0.76 * frame_width) and vru.bbox[3] > (0.45 * frame_height)
                 if in_ego_corridor and len(vru.history) >= 4:
                     h_prev = vru.history[-4][5]
