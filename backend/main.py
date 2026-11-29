@@ -292,7 +292,7 @@ def _run_analysis_job(session_id: str, video_path: Path, params: AnalyzeRequest)
             outputs_dir=OUTPUTS_DIR,
             speed_limit_kmh=params.speed_limit_kmh,
             sensitivity=params.sensitivity,
-            max_frames=min(params.max_frames, 75) if os.getenv("RENDER") else params.max_frames,
+            max_frames=min(params.max_frames, 45) if os.getenv("RENDER") else params.max_frames,
             progress_cb=on_progress,
             detector=_get_shared_detector(),
         )

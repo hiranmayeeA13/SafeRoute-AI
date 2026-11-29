@@ -186,7 +186,7 @@ class RoadObjectDetector:
 
     def _detect_dnn(self, frame: np.ndarray, conf: float) -> List[Detection]:
         h, w = frame.shape[:2]
-        dnn_size = (320, 320) if os.getenv("RENDER") else (384, 384)
+        dnn_size = (288, 288) if os.getenv("RENDER") else (384, 384)
         blob = cv2.dnn.blobFromImage(frame, 1 / 255.0, dnn_size, swapRB=True, crop=False)
         self.dnn_net.setInput(blob)
         outputs = self.dnn_net.forward(self.dnn_output_layers)

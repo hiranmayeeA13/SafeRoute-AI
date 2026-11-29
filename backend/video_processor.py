@@ -179,6 +179,9 @@ def process_traffic_video(
     est_frames = raw_total if raw_total > 0 else max_frames
     stride = 1 if est_frames <= max_frames else max(2, math.ceil(est_frames / max_frames))
     effective_fps = fps / stride
+    # Write annotated MP4 at smooth 24-30 fps locally (or ~2x smoother on Render) without extra YOLO calls
+    writer_stride = max(1, math.ceil(stride / 2)) if os.getenv("RENDER") else max(1, int(round(fps / 24.0)))
+    writer_fps = fps / writer_stride
 
     tracker = MultiObjectTracker(fps=effective_fps, frame_width=target_w, frame_height=target_h)
     rash_detector = RashDrivingDetector(speed_limit_proxy_kmh=speed_limit_kmh, sensitivity=sensitivity)
@@ -199,7 +202,7 @@ def process_traffic_video(
     writer = None
     for fourcc_code in ("mp4v", "avc1"):
         fourcc = cv2.VideoWriter_fourcc(*fourcc_code)
-        cand = cv2.VideoWriter(str(annotated_path), fourcc, effective_fps, (out_w, out_h))
+        cand = cv2.VideoWriter(str(annotated_path), fourcc, writer_fps, (out_w, out_h))
         if cand.isOpened():
             writer = cand
             break
@@ -211,20 +214,46 @@ def process_traffic_video(
     peak_track_frames: Dict[int, Tuple[float, int, float, np.ndarray]] = {}
     rain_streak = 0
     rain_counts: List[int] = []
+    last_active_tracks: List[TrackState] = []
+    last_road_anomalies: List[Detection] = []
+    last_rain_info: Dict[str, Any] = {"raindrop_count": 0, "condition": "Clear", "confidence": 0.0}
     raw_frame_idx = 0
     processed_count = 0
 
     try:
         while cap.isOpened():
+            is_ai_frame = (raw_frame_idx % stride == 0)
+            is_out_frame = (writer is not None and (raw_frame_idx % writer_stride == 0))
+
+            if not is_ai_frame and not is_out_frame:
+                if not cap.grab():
+                    break
+                raw_frame_idx += 1
+                continue
+
             ret, frame = cap.read()
             if not ret:
                 break
 
-            if raw_frame_idx % stride != 0:
+            timestamp_sec = raw_frame_idx / fps
+
+            if not is_ai_frame:
+                # Smooth intermediate output frame using latest confirmed tracks (zero extra YOLO cost)
+                out_base = frame if (raw_w == out_w and raw_h == out_h) else cv2.resize(frame, (out_w, out_h))
+                inter_frame = _draw_annotations(
+                    out_base,
+                    last_active_tracks,
+                    last_road_anomalies,
+                    raw_frame_idx,
+                    timestamp_sec,
+                    len(alert_aggregator.alerts),
+                    rain_info=last_rain_info,
+                    infer_size=(target_w, target_h),
+                )
+                writer.write(inter_frame)
                 raw_frame_idx += 1
                 continue
 
-            timestamp_sec = raw_frame_idx / fps
             resized = cv2.resize(frame, (target_w, target_h)) if (raw_w != target_w or raw_h != target_h) else frame
 
             detections = detector.detect(resized)
@@ -269,6 +298,9 @@ def process_traffic_video(
             all_signals: List[BehaviorSignal] = behavior_signals + collision_signals + rain_signals
 
             road_anomalies = [d for d in detections if d.category == "road_anomaly"]
+            last_active_tracks = active_tracks
+            last_road_anomalies = road_anomalies
+            last_rain_info = rain_info
             out_base = (
                 frame if (raw_w == out_w and raw_h == out_h)
                 else (resized if (target_w == out_w and target_h == out_h) else cv2.resize(frame, (out_w, out_h)))
@@ -296,7 +328,7 @@ def process_traffic_video(
                     f"/media/outputs/snapshots/{session_id}/{snap_name}",
                 )
 
-            if writer is not None:
+            if writer is not None and is_out_frame:
                 writer.write(annotated_frame)
 
             # Cache peak-excursion frame per vehicle track so IsolationForest outliers can attach evidence
