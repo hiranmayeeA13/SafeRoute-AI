@@ -373,6 +373,8 @@ class RoadObjectDetector:
         roi = frame[y1:y2, x1:x2]
         gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
         roi_lap_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        roi_median = float(np.median(gray))
+        is_night = roi_median < 70.0
         blur = cv2.GaussianBlur(gray, (3, 3), 0)
 
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
@@ -414,6 +416,14 @@ class RoadObjectDetector:
                 if patch.size > 0 and float(cv2.Laplacian(patch, cv2.CV_64F).var()) >= 350.0:
                     continue
 
+            # Reject night-time streetlights / headlights / taillights (saturated bright pinpoints without dark refractive rim)
+            if is_night:
+                blob_gray = gray[ry:ry + rh, rx:rx + rw]
+                blob_top = float(np.mean(tophat[ry:ry + rh, rx:rx + rw])) if tophat[ry:ry + rh, rx:rx + rw].size else 0.0
+                blob_blk = float(np.mean(blackhat[ry:ry + rh, rx:rx + rw])) if blackhat[ry:ry + rh, rx:rx + rw].size else 0.0
+                if blob_gray.size > 0 and float(np.max(blob_gray)) > 215.0 and blob_blk < blob_top * 0.35:
+                    continue
+
             gx, gy = x1 + rx + rw * 0.5, y1 + ry + rh * 0.5
             inside_obj = any(
                 d.bbox[0] <= gx <= d.bbox[2] and d.bbox[1] <= gy <= d.bbox[3]
@@ -424,10 +434,12 @@ class RoadObjectDetector:
             droplet_boxes.append((x1 + rx, y1 + ry, x1 + rx + rw, y1 + ry + rh))
 
         droplet_count = len(droplet_boxes)
-        if droplet_count >= 10:
+        light_thresh = 8 if is_night else 4
+        heavy_thresh = 16 if is_night else 10
+        if droplet_count >= heavy_thresh:
             condition = "Heavy Rain"
             conf = min(0.94, 0.68 + droplet_count * 0.01)
-        elif droplet_count >= 4:
+        elif droplet_count >= light_thresh:
             condition = "Light Rain"
             conf = min(0.86, 0.56 + droplet_count * 0.02)
         else:

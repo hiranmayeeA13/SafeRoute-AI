@@ -135,3 +135,10 @@ def test_windshield_raindrop_detection_distinguishes_clear_vs_rainy():
     rain_res = detector.detect_windshield_raindrops(rainy_frame)
     assert rain_res["raindrop_count"] >= 14
     assert rain_res["condition"] == "Heavy Rain"
+
+    # Night scene with bright streetlights/headlights -> Clear (no false rain)
+    night_frame = np.full((480, 854, 3), (18, 20, 26), dtype=np.uint8)
+    for col in range(10):
+        cv2.circle(night_frame, (150 + col * 60, 120 + (col % 3) * 40), 4, (250, 250, 255), -1)
+    night_res = detector.detect_windshield_raindrops(night_frame)
+    assert night_res["condition"] == "Clear"

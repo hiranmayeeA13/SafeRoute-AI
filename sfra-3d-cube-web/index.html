@@ -874,6 +874,59 @@
       }
     }
 
+    @media (max-width: 600px) {
+      .topbar {
+        padding: 0 14px;
+      }
+      .topbar-inner {
+        height: 58px;
+        gap: 8px;
+      }
+      .segmented {
+        display: none;
+      }
+      .nav-cta {
+        padding: 7px 14px;
+        font-size: 0.78rem;
+      }
+      .sticky-viewport {
+        min-height: auto;
+        height: auto;
+        overflow: visible;
+        padding: 68px 14px 18px;
+        gap: 14px;
+      }
+      .stage-grid {
+        gap: 14px;
+      }
+      .headline {
+        font-size: clamp(1.65rem, 7.5vw, 2.2rem);
+      }
+      .cube-stage {
+        height: 230px;
+        min-height: 210px;
+      }
+      :root {
+        --cube-size: 142px;
+      }
+      .chapter-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .scroll-down-arrow {
+        width: 100%;
+        justify-content: center;
+        padding: 9px 14px;
+      }
+      .below-sections {
+        padding: 28px 14px 56px;
+        gap: 26px;
+      }
+      .below-cards {
+        grid-template-columns: 1fr;
+      }
+    }
+
     .scroll-down-arrow {
       display: inline-flex;
       align-items: center;

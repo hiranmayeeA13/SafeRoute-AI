@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import os
+import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -40,7 +42,19 @@ for folder in (DATA_DIR, UPLOADS_DIR, OUTPUTS_DIR, MODELS_DIR, STATIC_DIR):
     folder.mkdir(parents=True, exist_ok=True)
 
 db = BackendDatabase(DATA_DIR / "saferoute_api.db")
-executor = ThreadPoolExecutor(max_workers=2)
+# Single-worker executor keeps peak RAM under Render Free tier's 512 MB limit
+executor = ThreadPoolExecutor(max_workers=1)
+_detector_lock = threading.Lock()
+_shared_detector = None
+
+
+def _get_shared_detector():
+    global _shared_detector
+    with _detector_lock:
+        if _shared_detector is None:
+            from backend.object_detection import RoadObjectDetector
+            _shared_detector = RoadObjectDetector(models_dir=MODELS_DIR, conf_threshold=0.40)
+        return _shared_detector
 
 app = FastAPI(
     title="SiFRA × SafeRoute AI Backend",
@@ -273,8 +287,9 @@ def _run_analysis_job(session_id: str, video_path: Path, params: AnalyzeRequest)
             outputs_dir=OUTPUTS_DIR,
             speed_limit_kmh=params.speed_limit_kmh,
             sensitivity=params.sensitivity,
-            max_frames=params.max_frames,
+            max_frames=min(params.max_frames, 120) if os.getenv("RENDER") else params.max_frames,
             progress_cb=on_progress,
+            detector=_get_shared_detector(),
         )
 
         alerts = result["alerts"]
@@ -294,6 +309,8 @@ def _run_analysis_job(session_id: str, video_path: Path, params: AnalyzeRequest)
         )
     except Exception as exc:
         db.fail_session(session_id, str(exc))
+    finally:
+        gc.collect()
 
 
 @app.post("/api/videos/{session_id}/analyze")

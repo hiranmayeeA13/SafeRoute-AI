@@ -1,7 +1,9 @@
 """Asynchronous AI video processing pipeline with OpenCV frame extraction and overlays."""
 from __future__ import annotations
 
+import gc
 import math
+import os
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -122,16 +124,17 @@ def process_traffic_video(
     sensitivity: float = 1.0,
     max_frames: int = 160,
     progress_cb: Optional[Callable[[float, str, int, Optional[str]], None]] = None,
+    detector: Optional[RoadObjectDetector] = None,
 ) -> Dict[str, Any]:
     """Run full CV detection, multi-object tracking, behavior & collision analysis on a video."""
     outputs_dir.mkdir(parents=True, exist_ok=True)
     snapshots_dir = outputs_dir / "snapshots" / session_id
     snapshots_dir.mkdir(parents=True, exist_ok=True)
 
-    if progress_cb:
-        progress_cb(3.0, "Loading pretrained AI object detector", 0, None)
-
-    detector = RoadObjectDetector(models_dir=models_dir, conf_threshold=0.40)
+    if detector is None:
+        if progress_cb:
+            progress_cb(3.0, "Loading pretrained AI object detector", 0, None)
+        detector = RoadObjectDetector(models_dir=models_dir, conf_threshold=0.40)
     if progress_cb:
         progress_cb(8.0, f"Loaded {detector.backend_name}", 0, detector.backend_name)
 
@@ -146,8 +149,9 @@ def process_traffic_video(
     raw_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 720)
     raw_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 480)
 
-    # Scale wide videos to max 854px width for fast CPU processing while keeping aspect ratio
-    target_w = min(854, max(320, raw_w))
+    # Scale wide videos to max 640px width on low-memory hosts (or 854px locally)
+    max_w = 640 if os.getenv("RENDER") else 854
+    target_w = min(max_w, max(320, raw_w))
     scale = target_w / max(1, raw_w)
     target_h = int(round(raw_h * scale))
     if target_h % 2 == 1:
@@ -397,6 +401,9 @@ def process_traffic_video(
                     prev_ml_len + offset,
                     f"/media/outputs/snapshots/{session_id}/{snap_name}",
                 )
+
+    peak_track_frames.clear()
+    gc.collect()
 
     alerts = alert_aggregator.get_prioritized_alerts()
     duration_analyzed = round((raw_frame_idx / fps), 2) if raw_frame_idx > 0 else 0.0
