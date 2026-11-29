@@ -116,6 +116,11 @@ async def serve_demo_interface() -> Response:
     return HTMLResponse(content=demo_file.read_text(encoding="utf-8"))
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon() -> Response:
+    return Response(status_code=204)
+
+
 @app.get("/manifest.json")
 async def serve_pwa_manifest() -> Dict[str, Any]:
     """Serve Web App Manifest so mobile browsers can install SafeRoute AI to Home Screen."""
