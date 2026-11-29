@@ -65,7 +65,7 @@ class CollisionRiskAnalyzer:
                     del self._road_anomaly_hits[cell]
 
         # 2. Vulnerable Road User (Pedestrian / Cyclist / Scooter-Motorcycle Rider / Animal) Proximity
-        vrus = [t for t in active_tracks if (t.category == "vru" or t.class_name == "motorcycle") and len(t.history) >= 4]
+        vrus = [t for t in active_tracks if (t.category == "vru" or t.class_name == "motorcycle") and len(t.history) >= 2]
         vehicles = [t for t in active_tracks if t.category == "vehicle"]
 
         def _is_rider_pair(person_tr: TrackState, bike_tr: TrackState) -> bool:
@@ -146,10 +146,11 @@ class CollisionRiskAnalyzer:
                 is_animal = vru.class_name in {"cat", "dog", "horse", "sheep", "cow"}
                 in_ego_corridor = (0.24 * frame_width) < vcx < (0.76 * frame_width) and vru.bbox[3] > (0.45 * frame_height)
                 in_center_lane = (0.30 * frame_width) < vcx < (0.70 * frame_width) and vru.bbox[3] > (0.48 * frame_height)
-                if in_ego_corridor and len(vru.history) >= 4:
-                    h_prev = vru.history[-4][5]
+                if in_ego_corridor and len(vru.history) >= 2:
+                    ref_idx = max(0, len(vru.history) - 4)
+                    h_prev = vru.history[ref_idx][5]
                     h_now = vru.history[-1][5]
-                    dt_h = max(0.05, vru.history[-1][1] - vru.history[-4][1])
+                    dt_h = max(0.05, vru.history[-1][1] - vru.history[ref_idx][1])
                     dh_dt = (h_now - h_prev) / dt_h
                     crossing = abs(vru.vx_px_s) > (frame_width * 0.015)
                     looming = dh_dt > max(6.0, h_now * 0.15)

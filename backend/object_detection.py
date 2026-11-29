@@ -186,7 +186,7 @@ class RoadObjectDetector:
 
     def _detect_dnn(self, frame: np.ndarray, conf: float) -> List[Detection]:
         h, w = frame.shape[:2]
-        dnn_size = (288, 288) if os.getenv("RENDER") else (384, 384)
+        dnn_size = (320, 320) if os.getenv("RENDER") else (384, 384)
         blob = cv2.dnn.blobFromImage(frame, 1 / 255.0, dnn_size, swapRB=True, crop=False)
         self.dnn_net.setInput(blob)
         outputs = self.dnn_net.forward(self.dnn_output_layers)
@@ -377,7 +377,7 @@ class RoadObjectDetector:
         """Detect localized refractive raindrop lenses on the windshield ROI using morphological top-hat/black-hat
         filtering and circularity checks (ignores straight edges like wipers, buildings, and lane lines)."""
         h, w = frame.shape[:2]
-        y1, y2 = int(h * 0.14), int(h * 0.70)
+        y1, y2 = int(h * 0.12), int(h * 0.56)
         x1, x2 = int(w * 0.12), int(w * 0.88)
         if y2 <= y1 or x2 <= x1:
             return {"raindrop_count": 0, "condition": "Clear", "confidence": 0.0}
@@ -419,13 +419,17 @@ class RoadObjectDetector:
             if not (0.45 <= aspect <= 2.2):
                 continue
 
-            # Reject sharp building windows / foliage details in crisp clear-weather scenes
-            if roi_lap_var >= 1100.0:
-                pad = 8
-                py1, py2 = max(0, ry - pad), min(gray.shape[0], ry + rh + pad)
-                px1, px2 = max(0, rx - pad), min(gray.shape[1], rx + rw + pad)
-                patch = gray[py1:py2, px1:px2]
-                if patch.size > 0 and float(cv2.Laplacian(patch, cv2.CV_64F).var()) >= 350.0:
+            # Reject tree leaves, building clutter, and road-line edges by checking surrounding ring texture
+            pad = 8
+            py1, py2 = max(0, ry - pad), min(gray.shape[0], ry + rh + pad)
+            px1, px2 = max(0, rx - pad), min(gray.shape[1], rx + rw + pad)
+            patch = gray[py1:py2, px1:px2]
+            if patch.size > 0:
+                ring_mask = np.ones(patch.shape, dtype=bool)
+                oy1, oy2 = ry - py1, ry - py1 + rh
+                ox1, ox2 = rx - px1, rx - px1 + rw
+                ring_mask[oy1:oy2, ox1:ox2] = False
+                if np.any(ring_mask) and float(np.std(patch[ring_mask])) >= 11.5:
                     continue
 
             # Reject night-time streetlights / headlights / taillights (bright pinpoints without dark refractive rim)
