@@ -161,3 +161,20 @@ def test_rider_on_scooter_does_not_self_collide_with_own_scooter():
         signals.extend(collision.analyze(tracks, dets, i, t_sec, 854, 480))
 
     assert not any(s.event_type == "Pedestrian Hazard" for s in signals)
+
+
+def test_animal_standing_in_center_lane_triggers_animal_hazard():
+    tracker = MultiObjectTracker(fps=12.0, frame_width=854, frame_height=480)
+    collision = CollisionRiskAnalyzer(sensitivity=1.0)
+
+    signals = []
+    # Dog standing in the center ego travel lane
+    for i in range(6):
+        dets = [
+            Detection("dog", 0.84, (400, 240, 455, 310), "vru", "opencv_dnn"),
+        ]
+        t_sec = i / 12.0
+        tracks = tracker.update(dets, frame_idx=i, timestamp_sec=t_sec)
+        signals.extend(collision.analyze(tracks, dets, i, t_sec, 854, 480))
+
+    assert any(s.event_type == "Animal Hazard" for s in signals)

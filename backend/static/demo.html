@@ -1170,7 +1170,7 @@
         const f0 = frameOverlays[lo];
         const f1 = frameOverlays[hi];
         const dt = f1.timestamp_sec - f0.timestamp_sec;
-        if (dt <= 0.001 || dt > 0.6) {
+        if (dt <= 0.001 || dt > 1.2) {
           return Math.abs(t - f0.timestamp_sec) <= Math.abs(f1.timestamp_sec - t) ? f0 : f1;
         }
 
@@ -1219,8 +1219,8 @@
         if (!nearest) return;
 
         // Compute letterboxed video render area inside object-fit: contain
-        const vw = previewVideo.videoWidth || 720;
-        const vh = previewVideo.videoHeight || 480;
+        const vw = previewVideo.videoWidth || 1280;
+        const vh = previewVideo.videoHeight || 720;
         const cw = overlayCanvas.width;
         const ch = overlayCanvas.height;
         const scale = Math.min(cw / vw, ch / vh);
@@ -1333,6 +1333,7 @@
       previewVideo.addEventListener('timeupdate', drawSyncedOverlays);
       previewVideo.addEventListener('seeked', drawSyncedOverlays);
       previewVideo.addEventListener('loadeddata', drawSyncedOverlays);
+      previewVideo.addEventListener('canplay', drawSyncedOverlays);
       previewVideo.addEventListener('loadedmetadata', drawSyncedOverlays);
       toggleOverlays.addEventListener('change', drawSyncedOverlays);
       window.addEventListener('resize', drawSyncedOverlays);

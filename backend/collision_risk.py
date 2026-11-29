@@ -142,8 +142,10 @@ class CollisionRiskAnalyzer:
                         )
                     )
             elif vru.category == "vru":
-                # Forward-facing dashcam ego-corridor pedestrian/cyclist/animal check (looming or crossing in ego lane)
+                # Forward-facing dashcam ego-corridor pedestrian/cyclist/animal check
+                is_animal = vru.class_name in {"cat", "dog", "horse", "sheep", "cow"}
                 in_ego_corridor = (0.24 * frame_width) < vcx < (0.76 * frame_width) and vru.bbox[3] > (0.45 * frame_height)
+                in_center_lane = (0.30 * frame_width) < vcx < (0.70 * frame_width) and vru.bbox[3] > (0.48 * frame_height)
                 if in_ego_corridor and len(vru.history) >= 4:
                     h_prev = vru.history[-4][5]
                     h_now = vru.history[-1][5]
@@ -151,11 +153,15 @@ class CollisionRiskAnalyzer:
                     dh_dt = (h_now - h_prev) / dt_h
                     crossing = abs(vru.vx_px_s) > (frame_width * 0.015)
                     looming = dh_dt > max(6.0, h_now * 0.15)
-                    if crossing or looming:
-                        is_animal = vru.class_name in {"cat", "dog", "horse", "sheep", "cow"}
+                    stationary_animal_in_lane = is_animal and in_center_lane
+                    if crossing or looming or stationary_animal_in_lane:
                         evt_name = "Animal Hazard" if is_animal else "Pedestrian Hazard"
                         sev = "Critical" if h_now > (frame_height * 0.22) else "High"
                         vru.active_flags.append(evt_name)
+                        reason_txt = (
+                            "approaching/looming" if looming
+                            else ("crossing path" if crossing else "standing in active lane")
+                        )
                         signals.append(
                             BehaviorSignal(
                                 event_type=evt_name,
@@ -167,7 +173,7 @@ class CollisionRiskAnalyzer:
                                 confidence=0.85,
                                 evidence=(
                                     f"{vru.class_name.title()} #{vru.track_id} detected in forward roadway corridor "
-                                    f"({'approaching/looming' if looming else 'crossing path'})."
+                                    f"({reason_txt})."
                                 ),
                                 metrics={
                                     "vru_track_id": vru.track_id,
