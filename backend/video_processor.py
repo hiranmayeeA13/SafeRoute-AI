@@ -181,8 +181,9 @@ def process_traffic_video(
     raw_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 720)
     raw_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 480)
 
-    # Downscale decoded frames immediately before inference (keeps 4K uploads safely under 512MB RAM)
-    max_w = 640 if os.getenv("RENDER") else 960
+    # Downscale decoded frames immediately before inference (keeps 4K uploads safely under 512MB RAM on Render)
+    is_render = bool(os.getenv("RENDER"))
+    max_w = 480 if is_render else 960
     target_w = min(max_w, max(320, raw_w))
     scale = target_w / max(1, raw_w)
     target_h = int(round(raw_h * scale))
@@ -193,8 +194,8 @@ def process_traffic_video(
     est_frames = raw_total if raw_total > 0 else max_frames
     stride = 1 if est_frames <= max_frames else max(1, math.ceil(est_frames / max_frames))
     effective_fps = fps / stride
-    # Write every frame locally for 1:1 smooth duration; on Render stride 1 or 2 max
-    writer_stride = max(1, int(round(fps / 24.0)))
+    # On Render, skip half the intermediate frames via cap.grab() while keeping writer_fps = fps / writer_stride for exact 1:1 duration
+    writer_stride = max(2, math.ceil(stride / 2)) if is_render else max(1, int(round(fps / 24.0)))
     writer_fps = fps / writer_stride
 
     tracker = MultiObjectTracker(fps=effective_fps, frame_width=target_w, frame_height=target_h)
@@ -202,9 +203,9 @@ def process_traffic_video(
     collision_analyzer = CollisionRiskAnalyzer(sensitivity=sensitivity)
     alert_aggregator = SafetyAlertAggregator(cooldown_sec=5.0)
 
-    # Output resolution: crisp 720p HD locally (or 720px on Render) so MP4 is never patchy
-    if os.getenv("RENDER"):
-        out_w = min(720, max(target_w, raw_w))
+    # Output resolution: 512px on Render (512MB RAM tier), 720p HD locally
+    if is_render:
+        out_w = min(512, max(target_w, raw_w))
         out_h = int(round(raw_h * (out_w / max(1, raw_w))))
     else:
         out_w = min(1280, max(target_w, raw_w))
@@ -361,7 +362,7 @@ def process_traffic_video(
                             peak_track_frames[tr.track_id] = (kin_intensity, raw_frame_idx, timestamp_sec, jpg_buf.tobytes())
 
             del resized, out_base, annotated_frame
-            if processed_count % 25 == 0:
+            if processed_count % (10 if is_render else 25) == 0:
                 gc.collect()
 
             # Store normalized detection overlays per sampled frame for real-time Canvas sync in the UI
