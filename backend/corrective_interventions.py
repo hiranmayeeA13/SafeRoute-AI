@@ -101,6 +101,59 @@ def generate_grounded_reasoning(
     return f"{rationale} Observed evidence: {evidence} Recommended action: {corrective_action}"
 
 
+IN_CABIN_INTERVENTION_MAP: Dict[str, str] = {
+    "Collision Risk": "Audio-Visual FCW Chime + Pre-Brake Assist Readiness",
+    "Sudden Braking": "Audio-Visual FCW Chime + Lead-Vehicle Deceleration Alert",
+    "Tailgating": "Visual Headway Warning + Audio Chime",
+    "Dangerous Lane Change": "Lane Departure Haptic/Voice Nudge",
+    "Erratic Vehicle Movement": "Lane Departure Haptic/Voice Nudge + Post-Trip Coaching",
+    "Dangerous Overtaking": "Blind-Spot Audio-Visual Nudge",
+    "Pedestrian Hazard": "Urgent VRU Audio-Visual Chime",
+    "Animal Hazard": "Forward Hazard Audio-Visual Chime",
+    "Road Obstruction": "Forward Obstacle Chime + Cluster Warning",
+    "Overspeeding": "Cluster Speed-Limit Voice/Chime Nudge",
+    "Windshield Rain / Reduced Visibility": "Auto-Wiper / Low-Beam Cluster Advisory",
+}
+
+
+def extract_automotive_telemetry_context(alerts: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Compute Maruti Suzuki in-cabin ADAS telemetry context from session alerts."""
+    ttc_values: List[float] = []
+    in_cabin: List[str] = []
+    for a in alerts:
+        meta = a.get("metadata") or {}
+        for key in ("ttc_looming_s", "ttc_proxy_s"):
+            val = meta.get(key)
+            if isinstance(val, (int, float)) and 0 < float(val) < 20.0:
+                ttc_values.append(float(val))
+        et = a.get("event_type", "")
+        if et in IN_CABIN_INTERVENTION_MAP:
+            in_cabin.append(IN_CABIN_INTERVENTION_MAP[et])
+
+    if not in_cabin:
+        in_cabin = ["Post-Trip Driver Coaching Summary (No active ADAS intervention required)"]
+    else:
+        in_cabin = list(dict.fromkeys(in_cabin))
+        if "Post-Trip Driver Coaching Summary" not in " ".join(in_cabin):
+            in_cabin.append("Post-Trip Driver Coaching Summary")
+
+    min_ttc = round(min(ttc_values), 2) if ttc_values else None
+    ttc_window = (
+        f"Minimum estimated TTC window: {min_ttc:.2f}s (peak closure risk)"
+        if min_ttc is not None
+        else "No critical forward closure (<2.5s TTC) observed"
+    )
+    return {
+        "min_ttc_s": min_ttc,
+        "peak_closure_window": ttc_window,
+        "in_cabin_interventions": in_cabin,
+        "monocular_disclaimer": (
+            "Speed, headway, and Time-to-Collision (TTC) values from monocular dashcam footage "
+            "are uncalibrated visual estimates, not radar or CAN-bus telemetry."
+        ),
+    }
+
+
 def build_session_reasoning_summary(
     session_meta: Dict[str, Any],
     alerts: List[Dict[str, Any]],
@@ -108,11 +161,14 @@ def build_session_reasoning_summary(
     unique_tracks_count: int,
 ) -> str:
     """Build a natural-language safety assessment grounded strictly in actual session counts and alerts."""
+    telem = extract_automotive_telemetry_context(alerts)
     if not alerts:
         return (
             f"Analyzed {session_meta.get('processed_frames', 0)} frames across {unique_tracks_count} tracked road user(s) "
             f"using {session_meta.get('detector_model', 'CV detection')}. No unsafe driving maneuvers, collision trajectories, "
-            f"or roadway obstructions exceeded alert thresholds, resulting in a safety score of {safety_score:.1f}/100."
+            f"or roadway obstructions exceeded alert thresholds, resulting in a safety score of {safety_score:.1f}/100. "
+            f"{telem['peak_closure_window']}. Recommended in-cabin: {telem['in_cabin_interventions'][0]}. "
+            f"Note: {telem['monocular_disclaimer']}"
         )
 
     sev_counts = {"Critical": 0, "High": 0, "Medium": 0, "Low": 0}
@@ -128,6 +184,7 @@ def build_session_reasoning_summary(
         f"Processed {session_meta.get('processed_frames', 0)} frames ({session_meta.get('duration_sec', 0):.1f}s) "
         f"and tracked {unique_tracks_count} road user(s). Detected {len(alerts)} safety alert(s) "
         f"[{sev_counts['Critical']} Critical, {sev_counts['High']} High, {sev_counts['Medium']} Medium, {sev_counts['Low']} Low]. "
-        f"Primary risk drivers: {top_events}. Overall safety score: {safety_score:.1f}/100. "
-        f"Immediate corrective interventions have been generated for each flagged track."
+        f"Primary risk drivers: {top_events}. {telem['peak_closure_window']}. "
+        f"Recommended in-cabin intervention(s): {'; '.join(telem['in_cabin_interventions'][:3])}. "
+        f"Overall safety score: {safety_score:.1f}/100. ({telem['monocular_disclaimer']})"
     )

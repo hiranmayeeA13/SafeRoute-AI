@@ -795,6 +795,9 @@
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           <button type="button" class="btn" id="btn-dl-pdf" disabled>Download PDF</button>
+          <button type="button" class="btn" id="btn-dl-json" disabled>Download JSON</button>
+          <button type="button" class="btn" id="btn-dl-md" disabled>Download Markdown</button>
+          <button type="button" class="btn" id="btn-dl-csv" disabled>Download CSV</button>
         </div>
       </div>
 
@@ -876,6 +879,27 @@
           </div>
           <span class="pill" id="incidents-count-pill">0 events</span>
         </div>
+        <div id="violation-toolbar" class="formula-box" style="display: none; margin-bottom: 12px;">
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;">
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.78rem;">
+              <label style="display: flex; align-items: center; gap: 6px; color: var(--text-sec);">
+                Preset:
+                <select id="select-penalty-preset" class="btn" style="padding: 4px 8px; font-size: 0.75rem;">
+                  <option value="standard_consumer">Standard Consumer (1.0x)</option>
+                  <option value="commercial_fleet">Commercial Fleet (2.0x)</option>
+                </select>
+              </label>
+              <span class="pill" id="viol-approved-pill">Approved: 0</span>
+              <span class="pill" id="viol-fine-pill">Simulated Fine: ₹0</span>
+              <span class="pill" id="viol-demerit-pill">Demerits: 0 pts</span>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-primary" id="btn-gen-receipt" style="padding: 5px 10px; font-size: 0.74rem;">Generate Violation Receipt</button>
+              <button type="button" class="btn" id="btn-dl-receipt" style="display: none; padding: 5px 10px; font-size: 0.74rem;">Download Receipt</button>
+            </div>
+          </div>
+          <div id="violation-receipt-box" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.78rem; color: var(--text);"></div>
+        </div>
         <div class="list-stack" id="incidents-list">
           <div style="color: var(--text-muted); font-size: 0.85rem;">No possible collisions or critical events detected yet.</div>
         </div>
@@ -936,9 +960,23 @@
       const incidentsCountPill = document.getElementById('incidents-count-pill');
 
       const btnDlPdf = document.getElementById('btn-dl-pdf');
+      const btnDlJson = document.getElementById('btn-dl-json');
+      const btnDlMd = document.getElementById('btn-dl-md');
+      const btnDlCsv = document.getElementById('btn-dl-csv');
+      const violationToolbar = document.getElementById('violation-toolbar');
+      const selectPenaltyPreset = document.getElementById('select-penalty-preset');
+      const violApprovedPill = document.getElementById('viol-approved-pill');
+      const violFinePill = document.getElementById('viol-fine-pill');
+      const violDemeritPill = document.getElementById('viol-demerit-pill');
+      const btnGenReceipt = document.getElementById('btn-gen-receipt');
+      const btnDlReceipt = document.getElementById('btn-dl-receipt');
+      const violationReceiptBox = document.getElementById('violation-receipt-box');
 
       let currentSessionId = null;
       let frameOverlays = [];
+      let currentIncidents = [];
+      let currentViolationSummary = null;
+      let currentViolationReceipt = null;
       let pollTimer = null;
 
       function showError(msg) {
@@ -1065,9 +1103,11 @@
 
       function pollProgress(sessionId) {
         if (pollTimer) clearInterval(pollTimer);
+        let transientErrors = 0;
         pollTimer = setInterval(async () => {
           try {
             const p = await apiFetch(`/api/sessions/${sessionId}/progress`);
+            transientErrors = 0;
             progressFill.style.width = `${Math.max(4, p.progress || 0)}%`;
             progressText.textContent = `${p.progress.toFixed(0)}% — ${p.current_stage}`;
             if (p.detector_model) detectorPill.textContent = `Model: ${p.detector_model}`;
@@ -1081,21 +1121,28 @@
               clearInterval(pollTimer);
               pollTimer = null;
               btnStartAnalysis.disabled = false;
-              showError(`AI analysis failed: ${p.error_message || 'Unknown error'}`);
+              showError(`AI analysis failed: ${p.error_message || 'Unknown error'}. Try reducing Frames to Scan or re-uploading.`);
             }
           } catch (err) {
+            transientErrors += 1;
+            if (transientErrors < 3 && !String(err.message || '').includes('404')) {
+              return;
+            }
             clearInterval(pollTimer);
             pollTimer = null;
             btnStartAnalysis.disabled = false;
-            showError(`Progress polling error: ${err.message}`);
+            showError(`Progress polling stopped (${err.message}). If the server restarted, click Start AI Analysis again.`);
           }
-        }, 500);
+        }, 550);
       }
 
       async function loadSessionResults(sessionId) {
         const data = await apiFetch(`/api/sessions/${sessionId}/results`);
         const s = data.session;
         currentSessionId = s.session_id;
+        currentIncidents = data.incidents || [];
+        currentViolationSummary = data.violation_summary || null;
+        currentViolationReceipt = data.violation_receipt || null;
 
         if (s.original_video_url && !previewVideo.src.endsWith(s.original_video_url)) {
           previewVideo.src = `${API_BASE}${s.original_video_url}`;
@@ -1113,6 +1160,7 @@
 
         const score = s.score_breakdown || {};
         const summary = s.summary || {};
+        const telem = summary.automotive_telemetry || {};
         const numericScore = s.safety_score != null ? Number(s.safety_score) : null;
         const gradeText = score.grade || 'Completed';
         kpiScore.textContent = numericScore != null ? `${numericScore}/100` : '--/100';
@@ -1132,7 +1180,8 @@
         if (summary.ai_stack && summary.ai_stack.length) {
           aiStackBox.style.display = 'block';
           const wx = summary.windshield_condition ? `  |  Windshield: ${summary.windshield_condition}` : '';
-          aiStackBox.textContent = `AI Models Used: ${summary.ai_stack.join('  |  ')}${wx}`;
+          const ttcNote = telem.peak_closure_window ? `  |  ${telem.peak_closure_window}` : '';
+          aiStackBox.textContent = `AI Stack: ${summary.ai_stack.join('  |  ')}${wx}${ttcNote}`;
         }
         if (score.formula_explanation) {
           scoreFormula.style.display = 'block';
@@ -1140,9 +1189,12 @@
         }
 
         btnDlPdf.disabled = false;
+        btnDlJson.disabled = false;
+        btnDlMd.disabled = false;
+        btnDlCsv.disabled = false;
 
         renderAlerts(data.alerts);
-        renderDriverSuggestions(data.alerts, score);
+        renderDriverSuggestions(data.alerts, score, telem);
         renderCollisionTimeline(data.alerts);
         drawSyncedOverlays();
         refreshStorageStats();
@@ -1254,6 +1306,7 @@
           ctx.fillText(`HAZARD ${(h.confidence * 100).toFixed(0)}%`, ox + x1 * rw, Math.max(12, oy + y1 * rh - 4));
         }
 
+        const placedLabels = [];
         for (const tr of nearest.tracks || []) {
           const [x1, y1, x2, y2] = tr.bbox_norm;
           const flagged = tr.flags && tr.flags.length > 0;
@@ -1288,10 +1341,19 @@
           const label = `#${tr.track_id} ${tr.class_name} | ${stateLbl}`;
           ctx.font = '10px JetBrains Mono, monospace';
           const tw = ctx.measureText(label).width + 8;
+          const lh = 15;
+          const lx = Math.max(ox, Math.min(ox + rw - tw, bx));
+          let ly = Math.max(oy + 2, by - lh);
+          for (let step = 0; step < 6; step++) {
+            const collides = placedLabels.some((p) => !(lx + tw <= p.x || lx >= p.x + p.w || ly + lh <= p.y || ly >= p.y + p.h));
+            if (!collides) break;
+            ly = (ly - (lh + 2) >= oy + 2) ? (ly - (lh + 2)) : (ly + lh + 2);
+          }
+          placedLabels.push({ x: lx, y: ly, w: tw, h: lh });
           ctx.fillStyle = col;
-          ctx.fillRect(bx, Math.max(0, by - 15), tw, 15);
+          ctx.fillRect(lx, ly, tw, lh);
           ctx.fillStyle = '#0e1114';
-          ctx.fillText(label, bx + 4, Math.max(11, by - 4));
+          ctx.fillText(label, lx + 4, ly + 11);
 
           if (flagged) {
             ctx.fillStyle = '#f08a86';
@@ -1455,7 +1517,21 @@
       }
 
       // --- Render Driver Suggestions Space ---
-      function renderDriverSuggestions(alerts, scoreBreakdown) {
+      const IN_CABIN_MAP = {
+        'Collision Risk': 'Audio-Visual FCW Chime + Pre-Brake Assist Readiness',
+        'Sudden Braking': 'Audio-Visual FCW Chime + Lead-Vehicle Deceleration Alert',
+        'Tailgating': 'Visual Headway Warning + Audio Chime',
+        'Dangerous Lane Change': 'Lane Departure Haptic/Voice Nudge',
+        'Erratic Vehicle Movement': 'Lane Departure Haptic/Voice Nudge + Post-Trip Coaching',
+        'Dangerous Overtaking': 'Blind-Spot Audio-Visual Nudge',
+        'Pedestrian Hazard': 'Urgent VRU Audio-Visual Chime',
+        'Animal Hazard': 'Forward Hazard Audio-Visual Chime',
+        'Road Obstruction': 'Forward Obstacle Chime + Cluster Warning',
+        'Overspeeding': 'Cluster Speed-Limit Voice/Chime Nudge',
+        'Windshield Rain / Reduced Visibility': 'Auto-Wiper / Low-Beam Cluster Advisory',
+      };
+
+      function renderDriverSuggestions(alerts, scoreBreakdown, telem = {}) {
         driverSuggestionsList.innerHTML = '';
         if (!alerts.length) {
           suggestionsCountPill.textContent = '1 recommendation';
@@ -1468,6 +1544,9 @@
             </div>
             <div style="font-size:0.82rem; color:var(--text-sec);">
               No collision risks, sudden braking, or pedestrian hazards were detected. Continue maintaining a 3-second following buffer and scanning ahead.
+            </div>
+            <div style="font-size:0.74rem; color:var(--text-muted); margin-top:4px;">
+              In-Cabin Intervention: Post-Trip Driver Coaching Summary // Monocular estimates only
             </div>
           `;
           driverSuggestionsList.appendChild(card);
@@ -1483,6 +1562,7 @@
             grouped.set(key, {
               eventType: a.event_type,
               action: a.corrective_action,
+              inCabin: IN_CABIN_MAP[a.event_type] || 'Post-Trip Driver Coaching Summary',
               severity: a.severity,
               count: 1,
               firstTs: a.timestamp_sec,
@@ -1509,14 +1589,75 @@
               <span class="pill">${item.severity} // ${item.count}x</span>
             </div>
             <div style="font-size:0.84rem; color:var(--text);">${item.action}</div>
-            <div style="font-size:0.74rem; color:var(--text-muted);">First observed at ${item.firstTs.toFixed(2)}s</div>
+            <div style="font-size:0.76rem; color:var(--amber);"><strong>In-Cabin ADAS Cue:</strong> ${item.inCabin}</div>
+            <div style="font-size:0.74rem; color:var(--text-muted);">First observed at ${item.firstTs.toFixed(2)}s${telem.min_ttc_s ? ` // Min TTC window: ${telem.min_ttc_s}s (uncalibrated visual estimate)` : ''}</div>
           `;
           driverSuggestionsList.appendChild(card);
         }
       }
 
+      function renderViolationSummaryAndReceipt() {
+        if (!currentViolationSummary) return;
+        const s = currentViolationSummary;
+        violApprovedPill.textContent = `Approved: ${s.approved_count}`;
+        violFinePill.textContent = `Simulated Fine: ₹${s.total_simulated_fine_inr}`;
+        violDemeritPill.textContent = `Demerits: ${s.total_demerit_points} pts`;
+        if (s.penalty_preset && selectPenaltyPreset.value !== s.penalty_preset) {
+          selectPenaltyPreset.value = s.penalty_preset;
+        }
+        if (currentViolationReceipt) {
+          const r = currentViolationReceipt;
+          violationReceiptBox.style.display = 'block';
+          btnDlReceipt.style.display = 'inline-flex';
+          const acts = (r.corrective_actions_assigned && r.corrective_actions_assigned.length)
+            ? r.corrective_actions_assigned.join(', ')
+            : 'None assigned';
+          violationReceiptBox.innerHTML = `
+            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+              <strong>Receipt ID: ${r.receipt_id}</strong>
+              <span class="pill" style="color:var(--amber);">${r.status}</span>
+            </div>
+            <div style="color:var(--text-sec);">
+              Session: ${r.session_id} // Approved: ${r.approved_violations_count} // Simulated Fine: ₹${r.total_simulated_fine_inr} // Demerit Points: ${r.total_demerit_points}
+            </div>
+            <div style="color:var(--text-sec); margin-top:3px;"><strong>Corrective Actions:</strong> ${acts}</div>
+            <div style="color:var(--text-muted); font-size:0.72rem; margin-top:3px;">Generated: ${r.generated_at} — ${r.disclaimer}</div>
+          `;
+        } else {
+          violationReceiptBox.style.display = 'none';
+          btnDlReceipt.style.display = 'none';
+        }
+      }
+
+      async function submitViolationAction(payload) {
+        if (!currentSessionId) return;
+        clearError();
+        try {
+          const res = await apiFetch(`/api/sessions/${currentSessionId}/violations/review`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...payload,
+              penalty_preset: selectPenaltyPreset.value || 'standard_consumer',
+            }),
+          });
+          currentIncidents = res.incidents || currentIncidents;
+          currentViolationSummary = res.violation_summary || currentViolationSummary;
+          if (res.violation_receipt !== undefined) {
+            currentViolationReceipt = res.violation_receipt;
+          }
+          renderViolationSummaryAndReceipt();
+          renderCollisionTimeline(lastRenderedAlerts);
+        } catch (err) {
+          showError(`Violation review update failed: ${err.message}`);
+        }
+      }
+
+      let lastRenderedAlerts = [];
+
       // --- Render Possible Collisions & Critical Events Panel ---
       function renderCollisionTimeline(alerts) {
+        lastRenderedAlerts = alerts || [];
         const collisionTypes = new Set([
           'Collision Risk',
           'Pedestrian Hazard',
@@ -1533,11 +1674,25 @@
         const events = (alerts || []).filter((a) => collisionTypes.has(a.event_type) || a.severity === 'Critical' || a.severity === 'High');
         incidentsCountPill.textContent = `${events.length} event${events.length === 1 ? '' : 's'}`;
         if (!events.length) {
+          violationToolbar.style.display = 'none';
           incidentsList.innerHTML = '<div style="color: var(--green); font-size: 0.85rem;">No possible collisions or critical events occurred in this footage.</div>';
           return;
         }
+        violationToolbar.style.display = 'block';
+        renderViolationSummaryAndReceipt();
+        const incByAlert = new Map((currentIncidents || []).map((inc) => [inc.alert_id, inc]));
+        const mult = (selectPenaltyPreset.value === 'commercial_fleet') ? 2.0 : 1.0;
+
         incidentsList.innerHTML = '';
         for (const ev of events) {
+          const inc = incByAlert.get(ev.alert_id);
+          const status = inc ? inc.status : 'PENDING_REVIEW';
+          const fineInr = inc ? Math.round((inc.illustrative_penalty_inr || 0) * mult) : 0;
+          const demerits = inc ? (inc.demerit_points ?? 2) : 2;
+          const mandatoryMod = inc ? (inc.mandatory_intervention || 'Defensive Driving Micro-Module') : 'Defensive Driving Micro-Module';
+          const statusColor = status === 'APPROVED' ? 'var(--green)' : (status === 'REJECTED' ? 'var(--red)' : 'var(--amber)');
+          const statusLabel = status === 'REJECTED' ? 'DISMISSED' : status;
+
           const el = document.createElement('div');
           el.className = `alert-item sev-${ev.severity}`;
           const thumbHtml = ev.snapshot_url
@@ -1547,7 +1702,8 @@
           el.innerHTML = `
             <div class="item-top">
               <strong>${ev.event_type}</strong>
-              <div style="display:flex; gap:6px; align-items:center;">
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <span class="pill" style="color:${statusColor};">${statusLabel}</span>
                 <span class="pill">${ev.severity}</span>
                 <button type="button" class="btn" style="padding:3px 9px; font-size:0.72rem;" data-jump="${ev.timestamp_sec}">
                   @ ${ev.timestamp_sec.toFixed(2)}s
@@ -1560,18 +1716,64 @@
             ${thumbHtml}
             <div style="font-size:0.82rem; color:var(--text);">${ev.evidence}</div>
             <div class="intervention-box"><strong>Recommended Action:</strong> ${ev.corrective_action}</div>
+            ${inc ? `
+              <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-top:6px; padding-top:6px; border-top:1px solid var(--border);">
+                <div style="font-size:0.74rem; color:var(--text-sec);">
+                  Simulated Fine: <strong>₹${fineInr}</strong> // Demerits: <strong>${demerits} pts</strong> // Module: ${mandatoryMod}
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn" style="padding:4px 9px; font-size:0.72rem; border-color:var(--green); color:var(--green);" data-review="APPROVED" data-rid="${inc.report_id}">Approve Violation</button>
+                  <button type="button" class="btn" style="padding:4px 9px; font-size:0.72rem; border-color:var(--red); color:var(--red);" data-review="REJECTED" data-rid="${inc.report_id}">Dismiss (False Positive)</button>
+                </div>
+              </div>
+            ` : ''}
           `;
           el.querySelector('[data-jump]').addEventListener('click', () => {
             previewVideo.currentTime = ev.timestamp_sec;
             previewVideo.pause();
             drawSyncedOverlays();
           });
+          el.querySelectorAll('[data-review]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              submitViolationAction({ report_id: btn.dataset.rid, decision: btn.dataset.review });
+            });
+          });
           incidentsList.appendChild(el);
         }
       }
 
+      selectPenaltyPreset.addEventListener('change', () => submitViolationAction({}));
+      btnGenReceipt.addEventListener('click', () => submitViolationAction({ generate_receipt: true }));
+
+      async function downloadDirectFile(url, fallbackFilename) {
+        clearError();
+        try {
+          const resp = await fetch(`${API_BASE}${url}`);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const blob = await resp.blob();
+          const objUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = objUrl;
+          a.download = fallbackFilename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(objUrl), 1500);
+        } catch (err) {
+          showError(`Download failed: ${err.message}`);
+        }
+      }
+
+      btnDlReceipt.addEventListener('click', () => {
+        if (!currentSessionId) return;
+        downloadDirectFile(`/api/sessions/${currentSessionId}/violations/receipt?format=json`, `violation_receipt_${currentSessionId}.json`);
+      });
+
       // --- Reports ---
-      btnDlPdf.addEventListener('click', () => currentSessionId && window.open(`${API_BASE}/api/sessions/${currentSessionId}/report?format=pdf`, '_blank'));
+      btnDlPdf.addEventListener('click', () => currentSessionId && downloadDirectFile(`/api/sessions/${currentSessionId}/report?format=pdf`, `saferoute_report_${currentSessionId}.pdf`));
+      btnDlJson.addEventListener('click', () => currentSessionId && downloadDirectFile(`/api/sessions/${currentSessionId}/report?format=json`, `sifra_report_${currentSessionId}.json`));
+      btnDlMd.addEventListener('click', () => currentSessionId && downloadDirectFile(`/api/sessions/${currentSessionId}/report?format=md`, `sifra_report_${currentSessionId}.md`));
+      btnDlCsv.addEventListener('click', () => currentSessionId && downloadDirectFile(`/api/sessions/${currentSessionId}/report?format=csv`, `sifra_report_${currentSessionId}.csv`));
 
       async function refreshStorageStats() {
         try {

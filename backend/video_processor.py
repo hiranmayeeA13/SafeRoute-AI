@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from backend.collision_risk import CollisionRiskAnalyzer
-from backend.corrective_interventions import build_session_reasoning_summary
+from backend.corrective_interventions import build_session_reasoning_summary, extract_automotive_telemetry_context
 from backend.object_detection import Detection, RoadObjectDetector
 from backend.object_tracking import MultiObjectTracker, TrackState
 from backend.rash_driving_detection import BehaviorSignal, RashDrivingDetector
@@ -83,6 +83,7 @@ def _draw_annotations(
         )
 
     # 2. Tracked road users & trajectories
+    placed_labels: List[Tuple[int, int, int, int]] = []
     for track in active_tracks:
         bx1, by1, bx2, by2 = track.bbox
         x1, y1, x2, y2 = int(bx1 * sx), int(by1 * sy), int(bx2 * sx), int(by2 * sy)
@@ -104,8 +105,21 @@ def _draw_annotations(
         state_lbl = "Stationary" if track.is_stationary else f"Est. ~{est_kmh} km/h"
         label = f"#{track.track_id} {track.class_name} | {state_lbl}"
         (tw, th_txt), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, f_sm, thick)
-        cv2.rectangle(annotated, (x1, max(0, y1 - th_txt - int(8 * ui_scale))), (x1 + tw + int(8 * ui_scale), y1), color, -1)
-        cv2.putText(annotated, label, (x1 + 4, max(int(14 * ui_scale), y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, f_sm, (15, 18, 22), thick, cv2.LINE_AA)
+        lbl_w = tw + int(8 * ui_scale)
+        lbl_h = th_txt + int(8 * ui_scale)
+        lbl_x = max(0, min(w - lbl_w, x1))
+        lbl_y = max(int(36 * ui_scale), y1 - lbl_h)
+        for _ in range(6):
+            overlaps = any(
+                not (lbl_x + lbl_w <= px or lbl_x >= px + pw or lbl_y + lbl_h <= py or lbl_y >= py + ph)
+                for px, py, pw, ph in placed_labels
+            )
+            if not overlaps:
+                break
+            lbl_y = lbl_y - (lbl_h + 3) if lbl_y - (lbl_h + 3) >= int(36 * ui_scale) else lbl_y + lbl_h + 3
+        placed_labels.append((lbl_x, lbl_y, lbl_w, lbl_h))
+        cv2.rectangle(annotated, (lbl_x, lbl_y), (lbl_x + lbl_w, lbl_y + lbl_h), color, -1)
+        cv2.putText(annotated, label, (lbl_x + 4, lbl_y + lbl_h - 4), cv2.FONT_HERSHEY_SIMPLEX, f_sm, (15, 18, 22), thick, cv2.LINE_AA)
 
         if is_flagged:
             flag_txt = " | ".join(dict.fromkeys(track.active_flags))
@@ -167,17 +181,17 @@ def process_traffic_video(
     raw_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 720)
     raw_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 480)
 
-    # Scale wide videos to max 512px width on Render (512MB RAM) or 640px locally for 2x faster CPU inference
-    max_w = 512 if os.getenv("RENDER") else 640
+    # Downscale decoded frames immediately before inference (keeps 4K uploads safely under 512MB RAM)
+    max_w = 640 if os.getenv("RENDER") else 960
     target_w = min(max_w, max(320, raw_w))
     scale = target_w / max(1, raw_w)
     target_h = int(round(raw_h * scale))
     if target_h % 2 == 1:
         target_h += 1
 
-    # Frame stride for long videos so analysis completes promptly without dropping temporal continuity
+    # Frame stride: honor user-configured max_frames across the full clip duration
     est_frames = raw_total if raw_total > 0 else max_frames
-    stride = 1 if est_frames <= max_frames else max(2, math.ceil(est_frames / max_frames))
+    stride = 1 if est_frames <= max_frames else max(1, est_frames // max_frames)
     effective_fps = fps / stride
     # Write annotated MP4 at smooth 24-30 fps locally (or ~2x smoother on Render) without extra YOLO calls
     writer_stride = max(1, math.ceil(stride / 2)) if os.getenv("RENDER") else max(1, int(round(fps / 24.0)))
@@ -186,16 +200,17 @@ def process_traffic_video(
     tracker = MultiObjectTracker(fps=effective_fps, frame_width=target_w, frame_height=target_h)
     rash_detector = RashDrivingDetector(speed_limit_proxy_kmh=speed_limit_kmh, sensitivity=sensitivity)
     collision_analyzer = CollisionRiskAnalyzer(sensitivity=sensitivity)
-    alert_aggregator = SafetyAlertAggregator(cooldown_sec=6.0)
+    alert_aggregator = SafetyAlertAggregator(cooldown_sec=5.0)
 
-    # Output resolution: crisp 1280px locally (or 512px on Render 512MB tier)
+    # Output resolution: max 960px locally (or 512px on Render 512MB tier) to prevent 4K OOM
     if os.getenv("RENDER"):
-        out_w, out_h = target_w, target_h
-    else:
-        out_w = min(1280, max(target_w, raw_w))
+        out_w = min(512, target_w)
         out_h = int(round(raw_h * (out_w / max(1, raw_w))))
-        if out_h % 2 == 1:
-            out_h += 1
+    else:
+        out_w = min(960, max(target_w, raw_w))
+        out_h = int(round(raw_h * (out_w / max(1, raw_w))))
+    if out_h % 2 == 1:
+        out_h += 1
 
     annotated_name = f"{session_id}_annotated.mp4"
     annotated_path = outputs_dir / annotated_name
@@ -211,7 +226,7 @@ def process_traffic_video(
     frame_overlays: List[Dict[str, Any]] = []
     class_counts: Dict[str, int] = {}
     unique_tracks_by_class: Dict[int, str] = {}
-    peak_track_frames: Dict[int, Tuple[float, int, float, np.ndarray]] = {}
+    peak_track_frames: Dict[int, Tuple[float, int, float, bytes]] = {}
     rain_streak = 0
     rain_counts: List[int] = []
     last_active_tracks: List[TrackState] = []
@@ -240,6 +255,7 @@ def process_traffic_video(
             if not is_ai_frame:
                 # Smooth intermediate output frame using latest confirmed tracks (zero extra YOLO cost)
                 out_base = frame if (raw_w == out_w and raw_h == out_h) else cv2.resize(frame, (out_w, out_h))
+                del frame
                 inter_frame = _draw_annotations(
                     out_base,
                     last_active_tracks,
@@ -251,10 +267,17 @@ def process_traffic_video(
                     infer_size=(target_w, target_h),
                 )
                 writer.write(inter_frame)
+                del out_base, inter_frame
                 raw_frame_idx += 1
                 continue
 
             resized = cv2.resize(frame, (target_w, target_h)) if (raw_w != target_w or raw_h != target_h) else frame
+            out_base = (
+                frame if (raw_w == out_w and raw_h == out_h)
+                else (resized if (target_w == out_w and target_h == out_h) else cv2.resize(frame, (out_w, out_h)))
+            )
+            if out_base is not frame and resized is not frame:
+                del frame
 
             detections = detector.detect(resized)
             for d in detections:
@@ -301,10 +324,6 @@ def process_traffic_video(
             last_active_tracks = active_tracks
             last_road_anomalies = road_anomalies
             last_rain_info = rain_info
-            out_base = (
-                frame if (raw_w == out_w and raw_h == out_h)
-                else (resized if (target_w == out_w and target_h == out_h) else cv2.resize(frame, (out_w, out_h)))
-            )
             annotated_frame = _draw_annotations(
                 out_base,
                 active_tracks,
@@ -331,13 +350,19 @@ def process_traffic_video(
             if writer is not None and is_out_frame:
                 writer.write(annotated_frame)
 
-            # Cache peak-excursion frame per vehicle track so IsolationForest outliers can attach evidence
+            # Cache compressed JPEG peak-excursion frame per vehicle track (avoids keeping raw arrays in RAM)
             for tr in active_tracks:
                 if tr.category == "vehicle" and len(tr.history) >= 6:
                     kin_intensity = tr.speed_rel_proxy_kmh + (abs(tr.vx_px_s) / max(1.0, float(target_w))) * 280.0
                     prev_peak = peak_track_frames.get(tr.track_id)
                     if prev_peak is None or kin_intensity > prev_peak[0]:
-                        peak_track_frames[tr.track_id] = (kin_intensity, raw_frame_idx, timestamp_sec, annotated_frame)
+                        ok_enc, jpg_buf = cv2.imencode(".jpg", annotated_frame, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
+                        if ok_enc:
+                            peak_track_frames[tr.track_id] = (kin_intensity, raw_frame_idx, timestamp_sec, jpg_buf.tobytes())
+
+            del resized, out_base, annotated_frame
+            if processed_count % 25 == 0:
+                gc.collect()
 
             # Store normalized detection overlays per sampled frame for real-time Canvas sync in the UI
             frame_overlays.append(
@@ -460,7 +485,7 @@ def process_traffic_video(
             peak_info = peak_track_frames.get(sig.track_id)
             if peak_info is not None:
                 snap_name = f"evidence_ml_f{sig.frame_index}_t{sig.track_id}_{offset}.jpg"
-                cv2.imwrite(str(snapshots_dir / snap_name), peak_info[3])
+                (snapshots_dir / snap_name).write_bytes(peak_info[3])
                 alert_aggregator.attach_snapshot(
                     prev_ml_len + offset,
                     f"/media/outputs/snapshots/{session_id}/{snap_name}",
@@ -510,8 +535,10 @@ def process_traffic_video(
         for t in sorted(tracker.tracks.values(), key=lambda x: x.track_id)
     ]
 
+    automotive_telemetry = extract_automotive_telemetry_context(alerts)
     summary = {
         "situation_summary": reasoning_summary,
+        "automotive_telemetry": automotive_telemetry,
         "detector_model": detector.backend_name,
         "tracker_method": "ByteTrack-Style Two-Stage IoU + OpenCV KalmanFilter",
         "ai_stack": [

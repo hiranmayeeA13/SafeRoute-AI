@@ -244,69 +244,142 @@ class CollisionRiskAnalyzer:
             if v.track_id not in colliding_ids:
                 v.collision_streak = 0
 
-        # 3b. Forward Dashcam Monocular Looming Collision Risk (ego approaching lead/stopped vehicle)
+        # 3b. Forward Dashcam Monocular Looming, Area-Expansion TTC, Cut-Ins & Close-Call Headway
+        ego_left = 0.22 * frame_width
+        ego_right = 0.78 * frame_width
         for veh in vehicles:
-            if veh.track_id in colliding_ids or len(veh.history) < 4:
+            if veh.track_id in colliding_ids or len(veh.history) < 3:
                 continue
-            vcx, _ = veh.centroid
-            in_ego_lane = (0.20 * frame_width) < vcx < (0.80 * frame_width) and veh.bbox[3] > (0.38 * frame_height)
-            if not in_ego_lane:
-                continue
-            ref_h = veh.history[-4][5]
-            now_h = veh.history[-1][5]
-            dt_h = max(0.05, veh.history[-1][1] - veh.history[-4][1])
-            dh_dt = (now_h - ref_h) / dt_h
-            if now_h > frame_height * 0.08 and dh_dt > max(8.0, now_h * 0.14):
-                ttc_looming = now_h / dh_dt
-                if ttc_looming < (2.8 * self.sensitivity):
-                    veh.collision_streak += 1
-                    if veh.collision_streak >= (1 if ttc_looming < 1.6 else 2):
-                        sev = "Critical" if ttc_looming < 1.25 else "High"
-                        veh.active_flags.append("Collision Risk")
-                        signals.append(
-                            BehaviorSignal(
-                                event_type="Collision Risk",
-                                severity=sev,
-                                track_id=veh.track_id,
-                                object_class=veh.class_name,
-                                timestamp_sec=timestamp_sec,
-                                frame_index=frame_idx,
-                                confidence=round(min(0.92, 0.70 + (2.0 - min(2.0, ttc_looming)) * 0.11), 2),
-                                evidence=(
-                                    f"Forward looming expansion on Track #{veh.track_id} ({veh.class_name}, "
-                                    f"{veh.motion_state}) in ego corridor (monocular TTC proxy {ttc_looming:.2f}s)."
-                                ),
-                                metrics={
-                                    "ttc_looming_s": round(ttc_looming, 2),
-                                    "dh_dt_px_s": round(dh_dt, 1),
-                                    "motion_state": veh.motion_state,
-                                },
-                            )
-                        )
+            ref_idx = max(0, len(veh.history) - 4)
+            ref_pt = veh.history[ref_idx]
+            now_pt = veh.history[-1]
+            dt_h = max(0.05, now_pt[1] - ref_pt[1])
 
-        # 4. Stopped Vehicle in Active Travel Zone (surrounded by moving traffic)
-        has_moving_traffic = sum(1 for t in vehicles if t.speed_px_s > frame_width * 0.025) >= 2
-        if has_moving_traffic:
-            for veh in vehicles:
-                cx, cy = veh.centroid
-                in_active_lanes = (0.24 * frame_width) < cx < (0.76 * frame_width) and (0.28 * frame_height) < cy < (0.85 * frame_height)
-                if veh.stationary_frames >= 24 and in_active_lanes:
-                    veh.active_flags.append("Stopped Vehicle Hazard")
+            vx1, vy1, vx2, vy2 = veh.bbox
+            vcx = (vx1 + vx2) * 0.5
+            now_w = max(1.0, float(vx2 - vx1))
+            now_h = max(1.0, float(vy2 - vy1))
+            ref_w = max(1.0, float(ref_pt[4]))
+            ref_h = max(1.0, float(ref_pt[5]))
+
+            overlap_w = max(0.0, min(float(vx2), ego_right) - max(float(vx1), ego_left))
+            ego_overlap = overlap_w / now_w
+            in_ego_corridor = (ego_left < vcx < ego_right or ego_overlap >= 0.35) and vy2 > (0.36 * frame_height)
+            if not in_ego_corridor:
+                continue
+
+            dh_dt = (now_h - ref_h) / dt_h
+            area_now = now_w * now_h
+            area_ref = ref_w * ref_h
+            d_area_dt = (area_now - area_ref) / dt_h
+
+            ttc_h = (now_h / dh_dt) if dh_dt > max(6.0, now_h * 0.11) else 99.0
+            ttc_area = ((2.0 * area_now) / d_area_dt) if d_area_dt > max(120.0, area_now * 0.18) else 99.0
+            ttc_eff = min(ttc_h, ttc_area)
+
+            # Cut-in detection: vehicle entered ego lane from adjacent lane in foreground
+            prev_cx = ref_pt[2]
+            entered_ego = (prev_cx < 0.28 * frame_width or prev_cx > 0.72 * frame_width) and (0.28 * frame_width <= vcx <= 0.72 * frame_width)
+            if entered_ego and vy2 > (0.44 * frame_height) and abs(vcx - prev_cx) > frame_width * 0.05:
+                veh.active_flags.append("Dangerous Lane Change")
+                signals.append(
+                    BehaviorSignal(
+                        event_type="Dangerous Lane Change",
+                        severity="High" if vy2 > 0.58 * frame_height else "Medium",
+                        track_id=veh.track_id,
+                        object_class=veh.class_name,
+                        timestamp_sec=timestamp_sec,
+                        frame_index=frame_idx,
+                        confidence=0.82,
+                        evidence=(
+                            f"Track #{veh.track_id} ({veh.class_name}) cut into forward ego corridor "
+                            f"from lateral lane at {vy2 / max(1, frame_height):.0%} frame depth."
+                        ),
+                        metrics={"ego_overlap": round(ego_overlap, 2), "cut_in_dx_px": round(vcx - prev_cx, 1)},
+                    )
+                )
+
+            # Close-proximity headway breach or looming TTC collision risk
+            close_headway = vy2 > (0.64 * frame_height) and now_h > (0.18 * frame_height) and ego_overlap >= 0.35
+            looming_trigger = now_h > (frame_height * 0.075) and ttc_eff < (2.9 * self.sensitivity)
+            if looming_trigger or (close_headway and dh_dt >= -2.0):
+                veh.collision_streak += 1
+                if veh.collision_streak >= (1 if (ttc_eff < 1.8 or close_headway) else 2):
+                    ttc_display = ttc_eff if ttc_eff < 20.0 else 1.8
+                    sev = "Critical" if (ttc_display < 1.35 or vy2 > 0.76 * frame_height) else "High"
+                    veh.active_flags.append("Collision Risk")
                     signals.append(
                         BehaviorSignal(
-                            event_type="Road Obstruction",
-                            severity="High",
+                            event_type="Collision Risk",
+                            severity=sev,
                             track_id=veh.track_id,
                             object_class=veh.class_name,
                             timestamp_sec=timestamp_sec,
                             frame_index=frame_idx,
-                            confidence=0.84,
+                            confidence=round(min(0.94, 0.72 + (2.2 - min(2.2, ttc_display)) * 0.10), 2),
                             evidence=(
-                                f"Track #{veh.track_id} ({veh.class_name}) remained stationary for {veh.stationary_frames} "
-                                f"frames inside active lanes while other traffic moved."
+                                f"Forward looming / close-call on Track #{veh.track_id} ({veh.class_name}, "
+                                f"{veh.motion_state}) in ego corridor (monocular TTC proxy {ttc_display:.2f}s, "
+                                f"corridor overlap {ego_overlap:.0%})."
                             ),
-                            metrics={"stationary_frames": veh.stationary_frames},
+                            metrics={
+                                "ttc_looming_s": round(ttc_display, 2),
+                                "dh_dt_px_s": round(dh_dt, 1),
+                                "d_area_dt_px2_s": round(d_area_dt, 1),
+                                "ego_overlap": round(ego_overlap, 2),
+                                "motion_state": veh.motion_state,
+                            },
                         )
                     )
+
+                    # Rapid closure against a lead vehicle also indicates Sudden Braking / deceleration ahead
+                    if dh_dt > max(9.0, now_h * 0.18) and vy2 > 0.45 * frame_height:
+                        veh.active_flags.append("Sudden Braking")
+                        signals.append(
+                            BehaviorSignal(
+                                event_type="Sudden Braking",
+                                severity="High" if ttc_display < 1.4 else "Medium",
+                                track_id=veh.track_id,
+                                object_class=veh.class_name,
+                                timestamp_sec=timestamp_sec,
+                                frame_index=frame_idx,
+                                confidence=round(min(0.90, 0.68 + (2.0 - min(2.0, ttc_display)) * 0.10), 2),
+                                evidence=(
+                                    f"Rapid closure rate against Track #{veh.track_id} ({veh.class_name}) in ego lane "
+                                    f"(bbox expansion +{dh_dt:.1f} px/s, TTC proxy {ttc_display:.2f}s) indicates sudden braking ahead."
+                                ),
+                                metrics={
+                                    "ttc_looming_s": round(ttc_display, 2),
+                                    "dh_dt_px_s": round(dh_dt, 1),
+                                    "speed_is_calibrated": False,
+                                },
+                            )
+                        )
+
+        # 4. Stopped / Stalled Vehicle in Active Travel Zone
+        has_moving_traffic = sum(1 for t in vehicles if t.speed_px_s > frame_width * 0.025) >= 2
+        min_stationary_frames = max(6, int(round(10 / self.sensitivity)))
+        for veh in vehicles:
+            cx, cy = veh.centroid
+            in_active_lanes = (0.24 * frame_width) < cx < (0.76 * frame_width) and (0.28 * frame_height) < cy < (0.85 * frame_height)
+            in_ego_center = (0.32 * frame_width) < cx < (0.68 * frame_width) and veh.bbox[3] > (0.42 * frame_height)
+            if veh.stationary_frames >= min_stationary_frames and in_active_lanes and (has_moving_traffic or in_ego_center):
+                veh.active_flags.append("Stopped Vehicle Hazard")
+                signals.append(
+                    BehaviorSignal(
+                        event_type="Road Obstruction",
+                        severity="High",
+                        track_id=veh.track_id,
+                        object_class=veh.class_name,
+                        timestamp_sec=timestamp_sec,
+                        frame_index=frame_idx,
+                        confidence=0.84,
+                        evidence=(
+                            f"Track #{veh.track_id} ({veh.class_name}) remained stationary for {veh.stationary_frames} "
+                            f"sampled frames inside active lane corridor."
+                        ),
+                        metrics={"stationary_frames": veh.stationary_frames},
+                    )
+                )
 
         return signals

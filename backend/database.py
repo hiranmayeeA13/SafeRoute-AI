@@ -16,14 +16,17 @@ class BackendDatabase:
     def __init__(self, db_path: str | Path):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.sessions_dir = self.db_path.parent / "sessions"
+        self.sessions_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._init_schema()
 
     @contextmanager
     def _connect(self):
         with self._lock:
-            conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+            conn = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=10.0)
             conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout=5000;")
             try:
                 yield conn
                 conn.commit()
@@ -35,6 +38,11 @@ class BackendDatabase:
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
+            try:
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute("PRAGMA synchronous=NORMAL;")
+            except sqlite3.OperationalError:
+                pass
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS analysis_sessions (
@@ -105,6 +113,14 @@ class BackendDatabase:
                     updated_at TEXT NOT NULL,
                     FOREIGN KEY (session_id) REFERENCES analysis_sessions(session_id)
                 );
+
+                CREATE TABLE IF NOT EXISTS violation_receipts (
+                    session_id TEXT PRIMARY KEY,
+                    penalty_preset TEXT NOT NULL DEFAULT 'standard_consumer',
+                    receipt_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY (session_id) REFERENCES analysis_sessions(session_id)
+                );
                 """
             )
 
@@ -145,7 +161,10 @@ class BackendDatabase:
                     now,
                 ),
             )
-        return self.get_session(session_id) or {}
+        session = self.get_session(session_id) or {}
+        if session:
+            self._write_session_snapshot(session_id, session)
+        return session
 
     def update_progress(
         self,
@@ -175,6 +194,9 @@ class BackendDatabase:
                     """,
                     (status, round(progress, 2), current_stage, processed_frames, session_id),
                 )
+        snap = self.get_session(session_id)
+        if snap:
+            self._write_session_snapshot(session_id, snap)
 
     def complete_session(
         self,
@@ -217,6 +239,9 @@ class BackendDatabase:
                     session_id,
                 ),
             )
+        snap = self.get_session(session_id)
+        if snap:
+            self._write_session_snapshot(session_id, snap)
 
     def fail_session(self, session_id: str, error_message: str) -> None:
         with self._connect() as conn:
@@ -228,15 +253,40 @@ class BackendDatabase:
                 """,
                 (error_message, session_id),
             )
+        snap = self.get_session(session_id)
+        if snap:
+            self._write_session_snapshot(session_id, snap)
 
     def get_session(self, session_id: str) -> Optional[Dict[str, Any]]:
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT * FROM analysis_sessions WHERE session_id = ?", (session_id,)
             ).fetchone()
-            if not row:
-                return None
-            return self._row_to_session(row)
+            if row:
+                return self._row_to_session(row)
+        return self._read_session_snapshot(session_id)
+
+    def _session_snapshot_path(self, session_id: str) -> Path:
+        safe_id = "".join(c for c in session_id if c.isalnum() or c in "-_")
+        return self.sessions_dir / f"{safe_id}.json"
+
+    def _write_session_snapshot(self, session_id: str, payload: Dict[str, Any]) -> None:
+        try:
+            target = self._session_snapshot_path(session_id)
+            tmp = target.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(target)
+        except Exception:
+            pass
+
+    def _read_session_snapshot(self, session_id: str) -> Optional[Dict[str, Any]]:
+        target = self._session_snapshot_path(session_id)
+        if not target.exists():
+            return None
+        try:
+            return json.loads(target.read_text(encoding="utf-8"))
+        except Exception:
+            return None
 
     def list_sessions(self, limit: int = 25) -> List[Dict[str, Any]]:
         with self._connect() as conn:
@@ -397,15 +447,54 @@ class BackendDatabase:
             )
         return self.get_incident(report_id)
 
+    def save_violation_receipt(
+        self,
+        session_id: str,
+        receipt: Dict[str, Any],
+        penalty_preset: str = "standard_consumer",
+    ) -> Dict[str, Any]:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO violation_receipts (session_id, penalty_preset, receipt_json, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    penalty_preset = excluded.penalty_preset,
+                    receipt_json = excluded.receipt_json,
+                    updated_at = excluded.updated_at
+                """,
+                (session_id, penalty_preset, json.dumps(receipt), now),
+            )
+        return receipt
+
+    def get_violation_receipt(self, session_id: str) -> Optional[Dict[str, Any]]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT receipt_json, penalty_preset FROM violation_receipts WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            if not row:
+                return None
+            data = json.loads(row["receipt_json"])
+            data.setdefault("penalty_preset", row["penalty_preset"])
+            return data
+
     def clear_sessions(self, keep_session_id: Optional[str] = None) -> int:
         """Delete previous sessions, alerts, and incidents (optionally keeping one active session)."""
         with self._connect() as conn:
             if keep_session_id:
+                conn.execute("DELETE FROM violation_receipts WHERE session_id != ?", (keep_session_id,))
                 conn.execute("DELETE FROM incident_reports WHERE session_id != ?", (keep_session_id,))
                 conn.execute("DELETE FROM safety_alerts WHERE session_id != ?", (keep_session_id,))
                 cur = conn.execute("DELETE FROM analysis_sessions WHERE session_id != ?", (keep_session_id,))
             else:
+                conn.execute("DELETE FROM violation_receipts")
                 conn.execute("DELETE FROM incident_reports")
                 conn.execute("DELETE FROM safety_alerts")
                 cur = conn.execute("DELETE FROM analysis_sessions")
-            return cur.rowcount
+        for snap in list(self.sessions_dir.glob("*.json")):
+            if keep_session_id and snap.stem == keep_session_id:
+                continue
+            snap.unlink(missing_ok=True)
+        return cur.rowcount

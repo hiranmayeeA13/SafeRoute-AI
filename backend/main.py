@@ -27,7 +27,12 @@ from backend.report_generation import (
 )
 from backend.video_processor import process_traffic_video
 from backend.video_upload import probe_video_metadata, save_uploaded_video
-from backend.violation_reporting import build_incident_reports_from_alerts
+from backend.violation_reporting import (
+    PENALTY_PRESETS,
+    build_incident_reports_from_alerts,
+    build_violation_receipt,
+    compute_violation_summary,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
@@ -92,6 +97,14 @@ class IncidentReviewRequest(BaseModel):
     decision: str = Field(pattern="^(APPROVED|REJECTED|PENDING_REVIEW)$")
     reviewer_notes: str = ""
     illustrative_penalty_inr: Optional[int] = Field(default=None, ge=0, le=100000)
+
+
+class SessionViolationReviewRequest(BaseModel):
+    report_id: Optional[str] = None
+    decision: Optional[str] = Field(default=None, pattern="^(APPROVED|REJECTED|PENDING_REVIEW)$")
+    reviewer_notes: str = ""
+    penalty_preset: str = Field(default="standard_consumer", pattern="^(standard_consumer|commercial_fleet)$")
+    generate_receipt: bool = False
 
 
 # --- Frontend & Demo Routes ---
@@ -292,7 +305,7 @@ def _run_analysis_job(session_id: str, video_path: Path, params: AnalyzeRequest)
             outputs_dir=OUTPUTS_DIR,
             speed_limit_kmh=params.speed_limit_kmh,
             sensitivity=params.sensitivity,
-            max_frames=min(params.max_frames, 45) if os.getenv("RENDER") else params.max_frames,
+            max_frames=min(params.max_frames, 240) if os.getenv("RENDER") else params.max_frames,
             progress_cb=on_progress,
             detector=_get_shared_detector(),
         )
@@ -419,13 +432,17 @@ async def list_sessions() -> Dict[str, Any]:
 async def get_session_results(session_id: str) -> Dict[str, Any]:
     session = db.get_session(session_id)
     if not session:
-        raise HTTPException(status_code=404, detail="Session not found.")
+        raise HTTPException(status_code=404, detail="Session not found. Please re-upload or load the sample video.")
     alerts = db.get_alerts(session_id)
     incidents = db.get_incidents(session_id)
+    receipt = db.get_violation_receipt(session_id)
+    preset = (receipt or {}).get("penalty_preset", "standard_consumer")
     return {
         "session": session,
         "alerts": alerts,
         "incidents": incidents,
+        "violation_summary": compute_violation_summary(incidents, penalty_preset=preset),
+        "violation_receipt": receipt,
     }
 
 
@@ -493,6 +510,82 @@ async def simulate_violation_submission(report_id: str) -> Dict[str, Any]:
     }
 
 
+@app.post("/api/sessions/{session_id}/violations/review")
+async def review_session_violations(
+    session_id: str, body: SessionViolationReviewRequest
+) -> Dict[str, Any]:
+    """Review violations for a session, recalculate simulated penalty summary, and optionally issue a receipt."""
+    session = db.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found.")
+
+    if body.report_id and body.decision:
+        updated = db.update_incident(
+            report_id=body.report_id,
+            status=body.decision,
+            reviewer_notes=body.reviewer_notes,
+        )
+        if not updated:
+            raise HTTPException(status_code=404, detail="Incident report not found.")
+
+    incidents = db.get_incidents(session_id)
+    summary = compute_violation_summary(incidents, penalty_preset=body.penalty_preset)
+    receipt = db.get_violation_receipt(session_id)
+
+    if body.generate_receipt:
+        receipt = build_violation_receipt(session, incidents, penalty_preset=body.penalty_preset)
+        db.save_violation_receipt(session_id, receipt, penalty_preset=body.penalty_preset)
+
+    return {
+        "session_id": session_id,
+        "incidents": incidents,
+        "violation_summary": summary,
+        "violation_receipt": receipt,
+    }
+
+
+@app.get("/api/sessions/{session_id}/violations/receipt")
+async def download_violation_receipt(
+    session_id: str,
+    format: str = Query(default="json", pattern="^(json|md)$"),
+) -> Response:
+    session = db.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    receipt = db.get_violation_receipt(session_id)
+    if not receipt:
+        incidents = db.get_incidents(session_id)
+        receipt = build_violation_receipt(session, incidents)
+        db.save_violation_receipt(session_id, receipt)
+
+    if format == "md":
+        lines = [
+            f"# SiFRA x SafeRoute AI — Simulated Violation Confirmation Receipt",
+            f"- **Receipt ID:** `{receipt['receipt_id']}`",
+            f"- **Status:** `{receipt['status']}`",
+            f"- **Generated At:** {receipt['generated_at']}",
+            f"- **Session ID:** `{receipt['session_id']}`",
+            f"- **Clip:** `{receipt['vehicle_or_clip']}`",
+            f"- **Penalty Preset:** {receipt['penalty_preset_label']}",
+            f"- **Approved Violations:** {receipt['approved_violations_count']}",
+            f"- **Total Simulated Fine:** INR {receipt['total_simulated_fine_inr']}",
+            f"- **Driver Safety Demerit Points:** {receipt['total_demerit_points']}",
+            f"- **Corrective Actions Assigned:** {', '.join(receipt.get('corrective_actions_assigned') or ['None'])}",
+            "",
+            f"> {receipt['disclaimer']}",
+        ]
+        return PlainTextResponse(
+            content="\n".join(lines),
+            media_type="text/markdown",
+            headers={"Content-Disposition": f'attachment; filename="violation_receipt_{session_id}.md"'},
+        )
+    return Response(
+        content=json.dumps(receipt, indent=2, ensure_ascii=False),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="violation_receipt_{session_id}.json"'},
+    )
+
+
 @app.get("/api/sessions/{session_id}/annotated-video")
 async def download_annotated_video(session_id: str) -> Response:
     """Download the annotated MP4 video with AI detection overlays burned in."""
@@ -520,29 +613,32 @@ async def download_report(
         raise HTTPException(status_code=404, detail="Session not found.")
     alerts = db.get_alerts(session_id)
     incidents = db.get_incidents(session_id)
+    receipt = db.get_violation_receipt(session_id)
+    preset = (receipt or {}).get("penalty_preset", "standard_consumer")
+    v_summary = compute_violation_summary(incidents, penalty_preset=preset)
 
     if format == "pdf":
-        pdf_bytes = generate_pdf_report(session, alerts, incidents)
+        pdf_bytes = generate_pdf_report(session, alerts, incidents, violation_summary=v_summary, violation_receipt=receipt)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="saferoute_report_{session_id}.pdf"'},
         )
     if format == "json":
-        content = generate_json_report(session, alerts, incidents)
+        content = generate_json_report(session, alerts, incidents, violation_summary=v_summary, violation_receipt=receipt)
         return Response(
             content=content,
             media_type="application/json",
             headers={"Content-Disposition": f'attachment; filename="sifra_report_{session_id}.json"'},
         )
     if format == "md":
-        content = generate_markdown_report(session, alerts, incidents)
+        content = generate_markdown_report(session, alerts, incidents, violation_summary=v_summary, violation_receipt=receipt)
         return PlainTextResponse(
             content=content,
             media_type="text/markdown",
             headers={"Content-Disposition": f'attachment; filename="sifra_report_{session_id}.md"'},
         )
-    content = generate_csv_report(session, alerts)
+    content = generate_csv_report(session, alerts, incidents=incidents, violation_summary=v_summary)
     return Response(
         content=content,
         media_type="text/csv",

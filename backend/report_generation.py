@@ -12,7 +12,10 @@ def generate_json_report(
     session: Dict[str, Any],
     alerts: List[Dict[str, Any]],
     incidents: List[Dict[str, Any]],
+    violation_summary: Dict[str, Any] | None = None,
+    violation_receipt: Dict[str, Any] | None = None,
 ) -> str:
+    summary = session.get("summary") or {}
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat() + "Z",
         "platform": "SiFRA × SafeRoute AI — Intelligent Safety Alerts & Corrective Interventions",
@@ -28,9 +31,12 @@ def generate_json_report(
             "speed_limit_proxy_kmh": session.get("speed_limit_kmh"),
         },
         "safety_score": session.get("score_breakdown"),
-        "situation_summary": session.get("summary"),
+        "situation_summary": summary,
+        "automotive_telemetry": summary.get("automotive_telemetry"),
         "alerts": alerts,
         "incident_reports": incidents,
+        "violation_summary": violation_summary,
+        "violation_receipt": violation_receipt,
         "simulation_disclaimer": (
             "Any violation penalties or simulated submissions in this report are illustrative prototype "
             "simulations only and are not official submissions to traffic authorities."
@@ -43,9 +49,12 @@ def generate_markdown_report(
     session: Dict[str, Any],
     alerts: List[Dict[str, Any]],
     incidents: List[Dict[str, Any]],
+    violation_summary: Dict[str, Any] | None = None,
+    violation_receipt: Dict[str, Any] | None = None,
 ) -> str:
     score = session.get("score_breakdown") or {}
     summary = session.get("summary") or {}
+    telem = summary.get("automotive_telemetry") or {}
 
     lines = [
         f"# SiFRA × SafeRoute AI — Safety Analysis Report",
@@ -57,10 +66,13 @@ def generate_markdown_report(
         f"- **Processed Frames:** {session.get('processed_frames', 0)} ({summary.get('duration_analyzed_sec', session.get('duration_sec', 0))}s)",
         f"- **Overall Safety Score:** **{score.get('overall_score', 'N/A')}/100 ({score.get('grade', 'N/A')})**",
         f"",
-        f"## Situation Summary",
+        f"## Situation Summary & Automotive Telemetry Context",
         f"{summary.get('situation_summary', 'No summary available.')}",
         f"",
-        f"> **Speed Measurement Note:** {summary.get('speed_measurement_note', 'Uncalibrated pixel-displacement proxy.')}",
+        f"- **Peak Closure / TTC Window:** {telem.get('peak_closure_window', 'N/A')}",
+        f"- **Recommended In-Cabin Interventions:** {', '.join(telem.get('in_cabin_interventions') or ['Post-Trip Driver Coaching Summary'])}",
+        f"",
+        f"> **Monocular Calibration Disclaimer:** {telem.get('monocular_disclaimer', summary.get('speed_measurement_note', 'Uncalibrated pixel-displacement proxy.'))}",
         f"",
         f"## Safety Score Formula",
         f"`{score.get('formula_explanation', 'N/A')}`",
@@ -85,6 +97,14 @@ def generate_markdown_report(
             )
 
     lines.extend([f"## Simulated Incident & Violation Reports ({len(incidents)})", ""])
+    if violation_summary:
+        lines.extend([
+            f"- **Preset:** {violation_summary.get('penalty_preset_label', 'Standard Consumer')} | "
+            f"**Approved:** {violation_summary.get('approved_count', 0)} | "
+            f"**Total Simulated Fine:** ₹{violation_summary.get('total_simulated_fine_inr', 0)} | "
+            f"**Demerit Points:** {violation_summary.get('total_demerit_points', 0)}",
+            "",
+        ])
     if not incidents:
         lines.append("- No violation incident records generated.")
     else:
@@ -93,6 +113,14 @@ def generate_markdown_report(
                 f"- **{inc['report_id']}** | {inc['violation_category']} | Status: `{inc['status']}` | "
                 f"Illustrative Penalty: ₹{inc['illustrative_penalty_inr']} | {inc['penalty_note']}"
             )
+    if violation_receipt:
+        lines.extend([
+            "",
+            f"## Simulated Confirmation Receipt (`{violation_receipt.get('receipt_id')}`)",
+            f"- **Status:** `{violation_receipt.get('status')}`",
+            f"- **Generated At:** {violation_receipt.get('generated_at')}",
+            f"- **Total Simulated Fine:** ₹{violation_receipt.get('total_simulated_fine_inr', 0)} | **Demerit Points:** {violation_receipt.get('total_demerit_points', 0)}",
+        ])
 
     return "\n".join(lines)
 
@@ -100,11 +128,20 @@ def generate_markdown_report(
 def generate_csv_report(
     session: Dict[str, Any],
     alerts: List[Dict[str, Any]],
+    incidents: List[Dict[str, Any]] | None = None,
+    violation_summary: Dict[str, Any] | None = None,
 ) -> str:
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["SiFRA x SafeRoute AI Safety Report", session["session_id"], session["filename"]])
     writer.writerow(["Safety Score", (session.get("score_breakdown") or {}).get("overall_score", "")])
+    if violation_summary:
+        writer.writerow([
+            "Violation Summary",
+            f"Approved={violation_summary.get('approved_count', 0)}",
+            f"SimulatedFineINR={violation_summary.get('total_simulated_fine_inr', 0)}",
+            f"DemeritPoints={violation_summary.get('total_demerit_points', 0)}",
+        ])
     writer.writerow([])
     writer.writerow([
         "Alert ID",
@@ -117,8 +154,11 @@ def generate_csv_report(
         "Confidence",
         "Evidence",
         "Corrective Intervention",
+        "Review Status",
     ])
+    inc_by_alert = {i.get("alert_id"): i for i in (incidents or []) if i.get("alert_id")}
     for a in alerts:
+        inc = inc_by_alert.get(a["alert_id"])
         writer.writerow([
             a["alert_id"],
             a["timestamp_sec"],
@@ -130,6 +170,7 @@ def generate_csv_report(
             a["confidence"],
             a["evidence"],
             a["corrective_action"],
+            inc.get("status") if inc else "N/A",
         ])
     return buf.getvalue()
 
@@ -143,6 +184,8 @@ def generate_pdf_report(
     session: Dict[str, Any],
     alerts: List[Dict[str, Any]],
     incidents: List[Dict[str, Any]],
+    violation_summary: Dict[str, Any] | None = None,
+    violation_receipt: Dict[str, Any] | None = None,
 ) -> bytes:
     """Generate a clean multi-page A4 PDF safety report without external PDF dependencies."""
     import textwrap
@@ -175,6 +218,24 @@ def generate_pdf_report(
         doc_lines.append(("", False, 6))
         for wline in textwrap.wrap(f"Score Formula: {score['formula_explanation']}", width=88):
             doc_lines.append((wline, False, 8))
+
+    if violation_summary or violation_receipt:
+        doc_lines.extend([("", False, 6), ("Reviewed Violation & Simulated Penalty Summary", True, 11)])
+        if violation_summary:
+            doc_lines.append((
+                f"Preset: {violation_summary.get('penalty_preset_label', 'Standard Consumer')} | "
+                f"Approved: {violation_summary.get('approved_count', 0)} | "
+                f"Simulated Fine: INR {violation_summary.get('total_simulated_fine_inr', 0)} | "
+                f"Demerit Points: {violation_summary.get('total_demerit_points', 0)}",
+                False,
+                9,
+            ))
+        if violation_receipt:
+            doc_lines.append((
+                f"Receipt: {violation_receipt.get('receipt_id')} ({violation_receipt.get('status')})",
+                True,
+                9,
+            ))
 
     doc_lines.extend([("", False, 8), (f"Safety Alerts & Driver Suggestions ({len(alerts)})", True, 11)])
     if not alerts:
