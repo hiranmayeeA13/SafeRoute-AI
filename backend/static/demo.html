@@ -876,37 +876,23 @@
           </div>
           <span class="pill" id="incidents-count-pill">0 events</span>
         </div>
+        <div id="violation-toolbar" class="formula-box" style="display: none; margin-bottom: 12px;">
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;">
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.78rem;">
+              <span class="pill" id="viol-approved-pill">Approved: 0</span>
+              <span class="pill" id="viol-rejected-pill">Rejected: 0</span>
+              <span class="pill" id="viol-pending-pill">Pending: 0</span>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-primary" id="btn-gen-receipt" style="padding: 5px 10px; font-size: 0.74rem;">Generate Confirmation Receipt</button>
+              <button type="button" class="btn" id="btn-dl-receipt" style="display: none; padding: 5px 10px; font-size: 0.74rem;">Download Receipt</button>
+            </div>
+          </div>
+          <div id="violation-receipt-box" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.78rem; color: var(--text);"></div>
+        </div>
         <div class="list-stack" id="incidents-list">
           <div style="color: var(--text-muted); font-size: 0.85rem;">No possible collisions or critical events detected yet.</div>
         </div>
-      </div>
-    </section>
-
-    <!-- Violation Reporting Workflow -->
-    <section class="card" id="violations-section">
-      <div class="card-header">
-        <div>
-          <div class="eyebrow">VIOLATIONS · REPORTING &amp; CONFIRMATION RECEIPTS</div>
-          <h2>Review &amp; Report Flagged Road Violations</h2>
-        </div>
-        <span class="pill" id="violations-count-pill">0 incidents</span>
-      </div>
-      <div id="violation-toolbar" class="formula-box" style="display: none; margin-bottom: 12px;">
-        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;">
-          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.78rem;">
-            <span class="pill" id="viol-approved-pill">Approved: 0</span>
-            <span class="pill" id="viol-rejected-pill">Rejected: 0</span>
-            <span class="pill" id="viol-pending-pill">Pending: 0</span>
-          </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn btn-primary" id="btn-gen-receipt" style="padding: 5px 10px; font-size: 0.74rem;">Generate Confirmation Receipt</button>
-            <button type="button" class="btn" id="btn-dl-receipt" style="display: none; padding: 5px 10px; font-size: 0.74rem;">Download Receipt</button>
-          </div>
-        </div>
-        <div id="violation-receipt-box" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.78rem; color: var(--text);"></div>
-      </div>
-      <div class="list-stack" id="violations-review-list">
-        <div style="color: var(--text-muted); font-size: 0.85rem;">Run AI analysis on a dashcam video to review flagged violations, approve/reject events, and generate simulated reporting confirmation receipts (prototype only).</div>
       </div>
     </section>
     </div>
@@ -964,7 +950,6 @@
       const incidentsCountPill = document.getElementById('incidents-count-pill');
 
       const btnDlPdf = document.getElementById('btn-dl-pdf');
-      const violationsCountPill = document.getElementById('violations-count-pill');
       const violationToolbar = document.getElementById('violation-toolbar');
       const violApprovedPill = document.getElementById('viol-approved-pill');
       const violRejectedPill = document.getElementById('viol-rejected-pill');
@@ -972,7 +957,6 @@
       const btnGenReceipt = document.getElementById('btn-gen-receipt');
       const btnDlReceipt = document.getElementById('btn-dl-receipt');
       const violationReceiptBox = document.getElementById('violation-receipt-box');
-      const violationsReviewList = document.getElementById('violations-review-list');
 
       let currentSessionId = null;
       let frameOverlays = [];
@@ -1198,7 +1182,6 @@
         renderAlerts(data.alerts);
         renderDriverSuggestions(data.alerts, score);
         renderCollisionTimeline(data.alerts);
-        renderViolationsWorkflow();
         drawSyncedOverlays();
         refreshStorageStats();
       }
@@ -1580,62 +1563,8 @@
         }
       }
 
-      // --- Render Possible Collisions & Critical Events Panel ---
-      function renderCollisionTimeline(alerts) {
-        const collisionTypes = new Set([
-          'Collision Risk',
-          'Pedestrian Hazard',
-          'Animal Hazard',
-          'Sudden Braking',
-          'Tailgating',
-          'Road Obstruction',
-          'Road Obstruction / Surface Hazard',
-          'Wrong-Way Driving',
-          'Dangerous Lane Change',
-          'Erratic Vehicle Movement',
-          'Dangerous Overtaking',
-        ]);
-        const events = (alerts || []).filter((a) => collisionTypes.has(a.event_type) || a.severity === 'Critical' || a.severity === 'High');
-        incidentsCountPill.textContent = `${events.length} event${events.length === 1 ? '' : 's'}`;
-        if (!events.length) {
-          incidentsList.innerHTML = '<div style="color: var(--green); font-size: 0.85rem;">No possible collisions or critical events occurred in this footage.</div>';
-          return;
-        }
-        incidentsList.innerHTML = '';
-        for (const ev of events) {
-          const el = document.createElement('div');
-          el.className = `alert-item sev-${ev.severity}`;
-          const thumbHtml = ev.snapshot_url
-            ? `<img class="evidence-thumb" src="${API_BASE}${ev.snapshot_url}" alt="Event frame ${ev.frame_index}" />`
-            : '';
+      let lastRenderedAlerts = [];
 
-          el.innerHTML = `
-            <div class="item-top">
-              <strong>${ev.event_type}</strong>
-              <div style="display:flex; gap:6px; align-items:center;">
-                <span class="pill">${ev.severity}</span>
-                <button type="button" class="btn" style="padding:3px 9px; font-size:0.72rem;" data-jump="${ev.timestamp_sec}">
-                  @ ${ev.timestamp_sec.toFixed(2)}s
-                </button>
-              </div>
-            </div>
-            <div style="font-size:0.78rem; color:var(--text-sec);">
-              Frame ${ev.frame_index} // Track: ${ev.track_id ? '#' + ev.track_id : 'Road ROI'} (${ev.object_class || 'N/A'}) // Confidence ${(ev.confidence * 100).toFixed(0)}%
-            </div>
-            ${thumbHtml}
-            <div style="font-size:0.82rem; color:var(--text);">${ev.evidence}</div>
-            <div class="intervention-box"><strong>Recommended Action:</strong> ${ev.corrective_action}</div>
-          `;
-          el.querySelector('[data-jump]').addEventListener('click', () => {
-            previewVideo.currentTime = ev.timestamp_sec;
-            previewVideo.pause();
-            drawSyncedOverlays();
-          });
-          incidentsList.appendChild(el);
-        }
-      }
-
-      // --- Render Violation Reporting & Confirmation Receipts ---
       function renderViolationSummaryAndReceipt() {
         if (!currentViolationSummary) return;
         const s = currentViolationSummary;
@@ -1679,52 +1608,76 @@
           if (res.violation_receipt !== undefined) {
             currentViolationReceipt = res.violation_receipt;
           }
-          renderViolationsWorkflow();
+          renderCollisionTimeline(lastRenderedAlerts);
         } catch (err) {
           showError(`Violation review update failed: ${err.message}`);
         }
       }
 
-      function renderViolationsWorkflow() {
-        const incidents = currentIncidents || [];
-        violationsCountPill.textContent = `${incidents.length} incident${incidents.length === 1 ? '' : 's'}`;
-        if (!incidents.length) {
+      // --- Render Possible Collisions & Critical Events Panel ---
+      function renderCollisionTimeline(alerts) {
+        lastRenderedAlerts = alerts || [];
+        const collisionTypes = new Set([
+          'Collision Risk',
+          'Pedestrian Hazard',
+          'Animal Hazard',
+          'Sudden Braking',
+          'Tailgating',
+          'Road Obstruction',
+          'Road Obstruction / Surface Hazard',
+          'Wrong-Way Driving',
+          'Dangerous Lane Change',
+          'Erratic Vehicle Movement',
+          'Dangerous Overtaking',
+        ]);
+        const events = (alerts || []).filter((a) => collisionTypes.has(a.event_type) || a.severity === 'Critical' || a.severity === 'High');
+        incidentsCountPill.textContent = `${events.length} event${events.length === 1 ? '' : 's'}`;
+        if (!events.length) {
           violationToolbar.style.display = 'none';
-          violationsReviewList.innerHTML = '<div style="color: var(--green); font-size: 0.85rem;">No violation incident records generated for this footage.</div>';
+          incidentsList.innerHTML = '<div style="color: var(--green); font-size: 0.85rem;">No possible collisions or critical events occurred in this footage.</div>';
           return;
         }
         violationToolbar.style.display = 'block';
         renderViolationSummaryAndReceipt();
+        const incByAlert = new Map((currentIncidents || []).map((inc) => [inc.alert_id, inc]));
 
-        violationsReviewList.innerHTML = '';
-        for (const inc of incidents) {
-          const status = inc.status || 'PENDING_REVIEW';
+        incidentsList.innerHTML = '';
+        for (const ev of events) {
+          const inc = incByAlert.get(ev.alert_id);
+          const status = inc ? inc.status : null;
           const statusColor = status === 'APPROVED' ? 'var(--green)' : (status === 'REJECTED' ? 'var(--red)' : 'var(--amber)');
-
           const el = document.createElement('div');
-          el.className = `alert-item sev-${inc.severity}`;
+          el.className = `alert-item sev-${ev.severity}`;
+          const thumbHtml = ev.snapshot_url
+            ? `<img class="evidence-thumb" src="${API_BASE}${ev.snapshot_url}" alt="Event frame ${ev.frame_index}" />`
+            : '';
+
           el.innerHTML = `
             <div class="item-top">
-              <strong>${inc.report_id} // ${inc.violation_category}</strong>
+              <strong>${ev.event_type}</strong>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                <span class="pill" style="color:${statusColor};">${status}</span>
-                <span class="pill">${inc.severity}</span>
-                <button type="button" class="btn" style="padding:3px 9px; font-size:0.72rem;" data-jump="${inc.timestamp_sec}">
-                  @ ${inc.timestamp_sec.toFixed(2)}s
+                ${status ? `<span class="pill" style="color:${statusColor};">${status}</span>` : ''}
+                <span class="pill">${ev.severity}</span>
+                <button type="button" class="btn" style="padding:3px 9px; font-size:0.72rem;" data-jump="${ev.timestamp_sec}">
+                  @ ${ev.timestamp_sec.toFixed(2)}s
                 </button>
               </div>
             </div>
             <div style="font-size:0.78rem; color:var(--text-sec);">
-              Frame ${inc.frame_index} // Track: ${inc.track_id ? '#' + inc.track_id : 'Road ROI'} (${inc.object_class || 'N/A'}) // Confidence ${(inc.confidence * 100).toFixed(0)}%
+              Frame ${ev.frame_index} // Track: ${ev.track_id ? '#' + ev.track_id : 'Road ROI'} (${ev.object_class || 'N/A'}) // Confidence ${(ev.confidence * 100).toFixed(0)}%
             </div>
-            <div style="font-size:0.82rem; color:var(--text);">${inc.evidence_summary}</div>
-            <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; margin-top:6px; padding-top:6px; border-top:1px solid var(--border);">
-              <button type="button" class="btn" style="padding:4px 9px; font-size:0.72rem; border-color:var(--green); color:var(--green);" data-review="APPROVED" data-rid="${inc.report_id}">Approve</button>
-              <button type="button" class="btn" style="padding:4px 9px; font-size:0.72rem; border-color:var(--red); color:var(--red);" data-review="REJECTED" data-rid="${inc.report_id}">Reject</button>
-            </div>
+            ${thumbHtml}
+            <div style="font-size:0.82rem; color:var(--text);">${ev.evidence}</div>
+            <div class="intervention-box"><strong>Recommended Action:</strong> ${ev.corrective_action}</div>
+            ${inc ? `
+              <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:6px;">
+                <button type="button" class="btn" style="padding:4px 9px; font-size:0.72rem; border-color:var(--green); color:var(--green);" data-review="APPROVED" data-rid="${inc.report_id}">Approve</button>
+                <button type="button" class="btn" style="padding:4px 9px; font-size:0.72rem; border-color:var(--red); color:var(--red);" data-review="REJECTED" data-rid="${inc.report_id}">Reject</button>
+              </div>
+            ` : ''}
           `;
           el.querySelector('[data-jump]').addEventListener('click', () => {
-            previewVideo.currentTime = inc.timestamp_sec;
+            previewVideo.currentTime = ev.timestamp_sec;
             previewVideo.pause();
             drawSyncedOverlays();
           });
@@ -1733,7 +1686,7 @@
               submitViolationAction({ report_id: btn.dataset.rid, decision: btn.dataset.review });
             });
           });
-          violationsReviewList.appendChild(el);
+          incidentsList.appendChild(el);
         }
       }
 
