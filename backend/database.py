@@ -194,9 +194,6 @@ class BackendDatabase:
                     """,
                     (status, round(progress, 2), current_stage, processed_frames, session_id),
                 )
-        snap = self.get_session(session_id)
-        if snap:
-            self._write_session_snapshot(session_id, snap)
 
     def complete_session(
         self,
