@@ -28,9 +28,10 @@ class BehaviorSignal:
 class RashDrivingDetector:
     """Combines IsolationForest trajectory anomaly ML with Kalman-filtered behavioral checks."""
 
-    def __init__(self, speed_limit_proxy_kmh: float = 65.0, sensitivity: float = 1.0):
+    def __init__(self, speed_limit_proxy_kmh: float = 65.0, sensitivity: float = 2.0):
         self.speed_limit_proxy_kmh = speed_limit_proxy_kmh
-        self.sensitivity = max(0.4, min(2.0, sensitivity))
+        self.raw_sensitivity = max(0.0, min(4.0, float(sensitivity)))
+        self.sensitivity = 0.0 if self.raw_sensitivity <= 0.0 else max(0.25, self.raw_sensitivity * 0.72)
         self.ml_model_label = "Scikit-Learn IsolationForest + Kalman Kinematics"
 
     def score_corridor_anomalies(self, all_tracks: List[TrackState], frame_width: int) -> Dict[int, float]:
@@ -88,6 +89,8 @@ class RashDrivingDetector:
         frame_height: int,
     ) -> List[BehaviorSignal]:
         signals: List[BehaviorSignal] = []
+        if self.raw_sensitivity <= 0.0:
+            return signals
         vehicles = [t for t in active_tracks if t.category == "vehicle" and len(t.history) >= 6]
         if not vehicles:
             return signals

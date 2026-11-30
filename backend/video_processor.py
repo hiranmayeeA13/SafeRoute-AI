@@ -166,7 +166,7 @@ def process_traffic_video(
     if detector is None:
         if progress_cb:
             progress_cb(3.0, "Loading pretrained AI object detector", 0, None)
-        detector = RoadObjectDetector(models_dir=models_dir, conf_threshold=0.40)
+        detector = RoadObjectDetector(models_dir=models_dir, conf_threshold=0.35)
     if progress_cb:
         progress_cb(8.0, f"Loaded {detector.backend_name}", 0, detector.backend_name)
 
@@ -189,12 +189,12 @@ def process_traffic_video(
     if target_h % 2 == 1:
         target_h += 1
 
-    # Frame stride: honor user-configured max_frames across the full clip duration
+    # Frame stride: distribute max_frames evenly across the full video so duration is never truncated
     est_frames = raw_total if raw_total > 0 else max_frames
-    stride = 1 if est_frames <= max_frames else max(1, est_frames // max_frames)
+    stride = 1 if est_frames <= max_frames else max(1, math.ceil(est_frames / max_frames))
     effective_fps = fps / stride
-    # Write annotated MP4 at smooth 24-30 fps locally (or ~2x smoother on Render) without extra YOLO calls
-    writer_stride = max(1, math.ceil(stride / 2)) if os.getenv("RENDER") else max(1, int(round(fps / 24.0)))
+    # Write every frame locally for 1:1 smooth duration; on Render stride 1 or 2 max
+    writer_stride = max(1, int(round(fps / 24.0)))
     writer_fps = fps / writer_stride
 
     tracker = MultiObjectTracker(fps=effective_fps, frame_width=target_w, frame_height=target_h)
@@ -202,12 +202,12 @@ def process_traffic_video(
     collision_analyzer = CollisionRiskAnalyzer(sensitivity=sensitivity)
     alert_aggregator = SafetyAlertAggregator(cooldown_sec=5.0)
 
-    # Output resolution: max 960px locally (or 512px on Render 512MB tier) to prevent 4K OOM
+    # Output resolution: crisp 720p HD locally (or 720px on Render) so MP4 is never patchy
     if os.getenv("RENDER"):
-        out_w = min(512, target_w)
+        out_w = min(720, max(target_w, raw_w))
         out_h = int(round(raw_h * (out_w / max(1, raw_w))))
     else:
-        out_w = min(960, max(target_w, raw_w))
+        out_w = min(1280, max(target_w, raw_w))
         out_h = int(round(raw_h * (out_w / max(1, raw_w))))
     if out_h % 2 == 1:
         out_h += 1
@@ -237,7 +237,7 @@ def process_traffic_video(
 
     try:
         while cap.isOpened():
-            is_ai_frame = (raw_frame_idx % stride == 0)
+            is_ai_frame = (raw_frame_idx % stride == 0) and (processed_count < max_frames)
             is_out_frame = (writer is not None and (raw_frame_idx % writer_stride == 0))
 
             if not is_ai_frame and not is_out_frame:
@@ -430,9 +430,6 @@ def process_traffic_video(
                     processed_count,
                     detector.backend_name,
                 )
-
-            if processed_count >= max_frames:
-                break
     finally:
         cap.release()
         if writer is not None:

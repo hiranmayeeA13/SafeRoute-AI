@@ -12,8 +12,9 @@ from backend.rash_driving_detection import BehaviorSignal
 class CollisionRiskAnalyzer:
     """Evaluates predicted trajectory convergence, pedestrian proximity, stopped vehicles, and persistent road anomalies."""
 
-    def __init__(self, sensitivity: float = 1.0):
-        self.sensitivity = max(0.4, min(2.0, sensitivity))
+    def __init__(self, sensitivity: float = 2.0):
+        self.raw_sensitivity = max(0.0, min(4.0, float(sensitivity)))
+        self.sensitivity = 0.0 if self.raw_sensitivity <= 0.0 else max(0.25, self.raw_sensitivity * 0.72)
         self._road_anomaly_hits: Dict[Tuple[int, int], int] = {}
 
     def analyze(
@@ -26,6 +27,8 @@ class CollisionRiskAnalyzer:
         frame_height: int,
     ) -> List[BehaviorSignal]:
         signals: List[BehaviorSignal] = []
+        if self.raw_sensitivity <= 0.0:
+            return signals
 
         # 1. Persistent Road Surface Hazard (must repeat in same grid cell >= 4 frames to filter passing shadows)
         current_cells = set()

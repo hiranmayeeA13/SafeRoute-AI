@@ -58,7 +58,7 @@ def _get_shared_detector():
     with _detector_lock:
         if _shared_detector is None:
             from backend.object_detection import RoadObjectDetector
-            _shared_detector = RoadObjectDetector(models_dir=MODELS_DIR, conf_threshold=0.40)
+            _shared_detector = RoadObjectDetector(models_dir=MODELS_DIR, conf_threshold=0.35)
         return _shared_detector
 
 app = FastAPI(
@@ -83,7 +83,7 @@ app.mount("/media/outputs", StaticFiles(directory=str(OUTPUTS_DIR)), name="outpu
 
 class AnalyzeRequest(BaseModel):
     speed_limit_kmh: float = Field(default=65.0, ge=20.0, le=160.0)
-    sensitivity: float = Field(default=1.0, ge=0.4, le=2.0)
+    sensitivity: float = Field(default=2.0, ge=0.0, le=4.0)
     max_frames: int = Field(default=160, ge=30, le=1200)
     auto_cleanup_previous: bool = False
     penalty_overrides: Optional[Dict[str, int]] = None
@@ -165,9 +165,13 @@ def _cleanup_previous_media(keep_session_id: Optional[str] = None) -> Dict[str, 
             if keep_session_id and item.name.startswith(f"{keep_session_id}_"):
                 continue
             if item.is_file():
-                freed_bytes += item.stat().st_size
-                item.unlink(missing_ok=True)
-                deleted_files += 1
+                try:
+                    sz = item.stat().st_size
+                    item.unlink(missing_ok=True)
+                    freed_bytes += sz
+                    deleted_files += 1
+                except OSError:
+                    pass
 
     snapshots_root = OUTPUTS_DIR / "snapshots"
     if snapshots_root.exists():
