@@ -882,38 +882,31 @@
       </div>
     </section>
 
-    <!-- Violation Reporting & Simulated Penalty Workflow -->
+    <!-- Violation Reporting Workflow -->
     <section class="card" id="violations-section">
       <div class="card-header">
         <div>
-          <div class="eyebrow">VIOLATIONS · REPORTING &amp; SIMULATED PENALTY WORKFLOW</div>
-          <h2>Review Flagged Violations &amp; Simulate Penalty Receipts</h2>
+          <div class="eyebrow">VIOLATIONS · REPORTING &amp; CONFIRMATION RECEIPTS</div>
+          <h2>Review &amp; Report Flagged Road Violations</h2>
         </div>
         <span class="pill" id="violations-count-pill">0 incidents</span>
       </div>
       <div id="violation-toolbar" class="formula-box" style="display: none; margin-bottom: 12px;">
         <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;">
           <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.78rem;">
-            <label style="display: flex; align-items: center; gap: 6px; color: var(--text-sec);">
-              Preset:
-              <select id="select-penalty-preset" class="btn" style="padding: 4px 8px; font-size: 0.75rem;">
-                <option value="standard_consumer">Standard Consumer (1.0x)</option>
-                <option value="commercial_fleet">Commercial Fleet (2.0x)</option>
-              </select>
-            </label>
             <span class="pill" id="viol-approved-pill">Approved: 0</span>
-            <span class="pill" id="viol-fine-pill">Simulated Fine: ₹0</span>
-            <span class="pill" id="viol-demerit-pill">Demerits: 0 pts</span>
+            <span class="pill" id="viol-rejected-pill">Rejected: 0</span>
+            <span class="pill" id="viol-pending-pill">Pending: 0</span>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn btn-primary" id="btn-gen-receipt" style="padding: 5px 10px; font-size: 0.74rem;">Generate Violation Receipt</button>
+            <button type="button" class="btn btn-primary" id="btn-gen-receipt" style="padding: 5px 10px; font-size: 0.74rem;">Generate Confirmation Receipt</button>
             <button type="button" class="btn" id="btn-dl-receipt" style="display: none; padding: 5px 10px; font-size: 0.74rem;">Download Receipt</button>
           </div>
         </div>
         <div id="violation-receipt-box" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.78rem; color: var(--text);"></div>
       </div>
       <div class="list-stack" id="violations-review-list">
-        <div style="color: var(--text-muted); font-size: 0.85rem;">Run AI analysis on a dashcam video to review flagged violations, approve/reject events, and generate simulated penalty confirmation receipts (prototype only).</div>
+        <div style="color: var(--text-muted); font-size: 0.85rem;">Run AI analysis on a dashcam video to review flagged violations, approve/reject events, and generate simulated reporting confirmation receipts (prototype only).</div>
       </div>
     </section>
     </div>
@@ -973,10 +966,9 @@
       const btnDlPdf = document.getElementById('btn-dl-pdf');
       const violationsCountPill = document.getElementById('violations-count-pill');
       const violationToolbar = document.getElementById('violation-toolbar');
-      const selectPenaltyPreset = document.getElementById('select-penalty-preset');
       const violApprovedPill = document.getElementById('viol-approved-pill');
-      const violFinePill = document.getElementById('viol-fine-pill');
-      const violDemeritPill = document.getElementById('viol-demerit-pill');
+      const violRejectedPill = document.getElementById('viol-rejected-pill');
+      const violPendingPill = document.getElementById('viol-pending-pill');
       const btnGenReceipt = document.getElementById('btn-gen-receipt');
       const btnDlReceipt = document.getElementById('btn-dl-receipt');
       const violationReceiptBox = document.getElementById('violation-receipt-box');
@@ -1643,33 +1635,29 @@
         }
       }
 
-      // --- Render Violation Reporting & Simulated Penalty Workflow ---
+      // --- Render Violation Reporting & Confirmation Receipts ---
       function renderViolationSummaryAndReceipt() {
         if (!currentViolationSummary) return;
         const s = currentViolationSummary;
         violApprovedPill.textContent = `Approved: ${s.approved_count}`;
-        violFinePill.textContent = `Simulated Fine: ₹${s.total_simulated_fine_inr}`;
-        violDemeritPill.textContent = `Demerits: ${s.total_demerit_points} pts`;
-        if (s.penalty_preset && selectPenaltyPreset.value !== s.penalty_preset) {
-          selectPenaltyPreset.value = s.penalty_preset;
-        }
+        violRejectedPill.textContent = `Rejected: ${s.dismissed_count}`;
+        violPendingPill.textContent = `Pending: ${s.pending_count}`;
         if (currentViolationReceipt) {
           const r = currentViolationReceipt;
           violationReceiptBox.style.display = 'block';
           btnDlReceipt.style.display = 'inline-flex';
-          const acts = (r.corrective_actions_assigned && r.corrective_actions_assigned.length)
-            ? r.corrective_actions_assigned.join(', ')
-            : 'None assigned';
+          const cats = (r.approved_items && r.approved_items.length)
+            ? Array.from(new Set(r.approved_items.map((it) => it.category))).join(', ')
+            : 'None approved';
           violationReceiptBox.innerHTML = `
             <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
               <strong>Receipt ID: ${r.receipt_id}</strong>
               <span class="pill" style="color:var(--amber);">${r.status}</span>
             </div>
             <div style="color:var(--text-sec);">
-              Session: ${r.session_id} // Approved: ${r.approved_violations_count} // Simulated Fine: ₹${r.total_simulated_fine_inr} // Demerit Points: ${r.total_demerit_points}
+              Session: ${r.session_id} // Approved for Reporting: ${r.approved_violations_count} // Categories: ${cats}
             </div>
-            <div style="color:var(--text-sec); margin-top:3px;"><strong>Corrective Actions:</strong> ${acts}</div>
-            <div style="color:var(--text-muted); font-size:0.72rem; margin-top:3px;">Generated: ${r.generated_at} — ${r.disclaimer}</div>
+            <div style="color:var(--text-muted); font-size:0.72rem; margin-top:3px;">Generated: ${r.generated_at} — Prototype simulation confirmation only; not submitted to traffic authorities.</div>
           `;
         } else {
           violationReceiptBox.style.display = 'none';
@@ -1684,10 +1672,7 @@
           const res = await apiFetch(`/api/sessions/${currentSessionId}/violations/review`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              ...payload,
-              penalty_preset: selectPenaltyPreset.value || 'standard_consumer',
-            }),
+            body: JSON.stringify(payload),
           });
           currentIncidents = res.incidents || currentIncidents;
           currentViolationSummary = res.violation_summary || currentViolationSummary;
@@ -1710,15 +1695,11 @@
         }
         violationToolbar.style.display = 'block';
         renderViolationSummaryAndReceipt();
-        const mult = (selectPenaltyPreset.value === 'commercial_fleet') ? 2.0 : 1.0;
 
         violationsReviewList.innerHTML = '';
         for (const inc of incidents) {
           const status = inc.status || 'PENDING_REVIEW';
-          const fineInr = Math.round((inc.illustrative_penalty_inr || 0) * mult);
-          const demerits = inc.demerit_points ?? 2;
           const statusColor = status === 'APPROVED' ? 'var(--green)' : (status === 'REJECTED' ? 'var(--red)' : 'var(--amber)');
-          const statusLabel = status === 'REJECTED' ? 'REJECTED' : status;
 
           const el = document.createElement('div');
           el.className = `alert-item sev-${inc.severity}`;
@@ -1726,7 +1707,7 @@
             <div class="item-top">
               <strong>${inc.report_id} // ${inc.violation_category}</strong>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                <span class="pill" style="color:${statusColor};">${statusLabel}</span>
+                <span class="pill" style="color:${statusColor};">${status}</span>
                 <span class="pill">${inc.severity}</span>
                 <button type="button" class="btn" style="padding:3px 9px; font-size:0.72rem;" data-jump="${inc.timestamp_sec}">
                   @ ${inc.timestamp_sec.toFixed(2)}s
@@ -1737,14 +1718,9 @@
               Frame ${inc.frame_index} // Track: ${inc.track_id ? '#' + inc.track_id : 'Road ROI'} (${inc.object_class || 'N/A'}) // Confidence ${(inc.confidence * 100).toFixed(0)}%
             </div>
             <div style="font-size:0.82rem; color:var(--text);">${inc.evidence_summary}</div>
-            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-top:6px; padding-top:6px; border-top:1px solid var(--border);">
-              <div style="font-size:0.74rem; color:var(--text-sec);">
-                Simulated Fine: <strong>₹${fineInr}</strong> // Demerits: <strong>${demerits} pts</strong>
-              </div>
-              <div style="display:flex; gap:6px;">
-                <button type="button" class="btn" style="padding:4px 9px; font-size:0.72rem; border-color:var(--green); color:var(--green);" data-review="APPROVED" data-rid="${inc.report_id}">Approve</button>
-                <button type="button" class="btn" style="padding:4px 9px; font-size:0.72rem; border-color:var(--red); color:var(--red);" data-review="REJECTED" data-rid="${inc.report_id}">Reject</button>
-              </div>
+            <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; margin-top:6px; padding-top:6px; border-top:1px solid var(--border);">
+              <button type="button" class="btn" style="padding:4px 9px; font-size:0.72rem; border-color:var(--green); color:var(--green);" data-review="APPROVED" data-rid="${inc.report_id}">Approve</button>
+              <button type="button" class="btn" style="padding:4px 9px; font-size:0.72rem; border-color:var(--red); color:var(--red);" data-review="REJECTED" data-rid="${inc.report_id}">Reject</button>
             </div>
           `;
           el.querySelector('[data-jump]').addEventListener('click', () => {
@@ -1761,7 +1737,6 @@
         }
       }
 
-      selectPenaltyPreset.addEventListener('change', () => submitViolationAction({}));
       btnGenReceipt.addEventListener('click', () => submitViolationAction({ generate_receipt: true }));
       btnDlReceipt.addEventListener('click', () => {
         if (!currentSessionId) return;
